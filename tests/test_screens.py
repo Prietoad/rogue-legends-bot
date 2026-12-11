@@ -105,6 +105,7 @@ def test_star_list(ocr, name, playable, locked):
     ("level_revive.png", LevelScreen.REVIVE, (993, 1454)),
     ("en_level_skill_power_resurrection.png", LevelScreen.SKILL_PICK, (720, 1054)),  # "Revive after..." card  # "Gratis" video, never the 60-gem button
     ("level_revive_last_second.png", LevelScreen.REVIVE, (993, 1454)),
+    ("level_revive_loyalty.png", LevelScreen.REVIVE_LOYALTY, (778, 1456)),  # loyalty "Revivir" (1/1 left today), no video
     ("en_level_shop.png", LevelScreen.SHOP, (428, 2417)),
     ("en_level_fortune_teller.png", LevelScreen.FORTUNE_TELLER, (293, 2280)),
     ("en_level_event_result.png", LevelScreen.CONTINUE, (720, 2461)),

@@ -354,6 +354,11 @@ object Screens {
         if (leave != null) return LevelState(LevelScreen.LEAVE, leave.center)
         if (find(texts, L.TREASURE_MINER) != null && find(texts, L.TREASURES_LEFT) != null) return LevelState(LevelScreen.MINER)  // out of pickaxes it shows "Salir" (above)
         if (find(texts, L.REVIVE_PROMPT) != null) {
+            val loyalty = find(texts, L.REVIVE_LOYALTY)
+            val button = find(texts, L.REVIVE_BUTTON, exact = true)
+            val left = loyalty?.let { Regex("""(\d+)\s*/\s*\d+""").find(it.norm) }
+            if (loyalty != null && button != null && button.center.y > loyalty.center.y && left?.groupValues?.get(1) != "0")
+                return LevelState(LevelScreen.REVIVE_LOYALTY, button.center)
             val free = find(texts, L.REVIVE_FREE, exact = true)
             if (free != null && yellowButton(img, free.center)) return LevelState(LevelScreen.REVIVE, free.center)
             return LevelState(LevelScreen.UNKNOWN)
@@ -488,7 +493,7 @@ object Screens {
 }
 
 enum class LevelScreen(val value: String) {
-    VICTORY("victory"), DEFEAT("defeat"), DOUBLE_REWARD("double_reward"), REVIVE("revive"), SKILL_PICK("skill_pick"),
+    VICTORY("victory"), DEFEAT("defeat"), DOUBLE_REWARD("double_reward"), REVIVE("revive"), REVIVE_LOYALTY("revive_loyalty"), SKILL_PICK("skill_pick"),
     BOARD_READY("board_ready"), AUTO_PLAY("auto_play"), FIGHT("fight"), EVENT("event"), SHOP("shop"), LEAVE("leave"),
     FORTUNE_TELLER("fortune_teller"), PATH_CHOICE("path_choice"), MINER("miner"), CONTRACT("contract"), ANVIL("anvil"),
     CONTINUE("continue"), DICE_DUEL("dice_duel"), FLIP_CARDS("flip_cards"), UNKNOWN("unknown")

@@ -658,7 +658,7 @@ def test_pending_stars_scrolls_up_then_gives_up_at_level_1(monkeypatch):
 
 def test_version():
     import roguebot
-    assert roguebot.__version__ == "1.14.0"
+    assert roguebot.__version__ == "1.14.1"
 
 
 def test_data_dir_is_next_to_the_exe_when_frozen(monkeypatch, tmp_path):
@@ -755,6 +755,27 @@ def test_without_ads_x2_rewards_is_skipped_and_revive_waits(monkeypatch):
     actions = _play(monkeypatch, [(S.REVIVE, (990, 1455)), (S.REVIVE, (990, 1455)), (S.DOUBLE_REWARD, (1150, 2220)),
                                   (S.VICTORY, (720, 2220))])
     assert actions == [("tap", (720, 2220))]  # no revive video, no x2 video: just Continue
+
+
+def test_without_ads_the_loyalty_free_revive_is_still_taken(monkeypatch):
+    """The daily loyalty revive is not an ad: tapped even with "Watch ads" off."""
+    from roguebot.screens import LevelScreen as S
+    actions = _play(monkeypatch, [(S.REVIVE_LOYALTY, (778, 1456)), (S.VICTORY, (720, 2220))])
+    assert actions == [("tap", (778, 1456)), ("tap", (720, 2220))]
+
+
+def test_loyalty_revive_with_none_left_is_not_tapped():
+    import numpy as np
+    from roguebot.screens import LevelScreen as S, classify_level_screen
+    texts = [Text("¡Revivir ahora!", 470, 780, 970, 830), Text("Resurrecciones gratis restantes hoy: 0/1", 290, 1295, 1150, 1340),
+             Text("Revivir", 680, 1430, 880, 1480)]
+    labels.set_language("es")
+    try:
+        assert classify_level_screen(np.zeros((2560, 1440, 3), np.uint8), texts).kind is S.UNKNOWN
+        texts[1] = Text("Resurrecciones gratis restantes hoy: 1/1", 290, 1295, 1150, 1340)
+        assert classify_level_screen(np.zeros((2560, 1440, 3), np.uint8), texts).kind is S.REVIVE_LOYALTY
+    finally:
+        labels.set_language(None)
 
 
 def test_watch_ads_is_off_by_default():

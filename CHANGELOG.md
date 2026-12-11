@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.14.1 (2026-12-11)
+- **Tower renamed.** The game now calls the tower "Torre Carmesí" (same challenge, new look). The bot no longer recognized its screen, so the tower part failed with "Expected the tower screen" in every routine. It plays it again.
+- **Loyalty free revive.** On death, the game now first offers the daily loyalty revive: "Resurrecciones gratis restantes hoy: 1/1" with a green "Revivir" button (crown logo) and no video. The bot did not know that popup and let the countdown run out. It now taps it. It isn't an ad, so this happens even with "Watch ads" off. When it's used up, the usual video revive works as before. English labels guessed.
 ## 1.14.0 (2026-11-17)
 - **"Last unlocked" now keeps advancing.** After a win the bot plays the newly unlocked level next, so it pushes through the levels one by one until it runs out of energy. Before, it replayed the level it had just beaten from Desafío de Estrellas. After a defeat it tries the same level again. With "Alternar", normal and elite each advance through their own levels.
 

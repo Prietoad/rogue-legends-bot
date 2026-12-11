@@ -389,6 +389,16 @@
   "description": "Cada Descarga te otorga 2 de Carga Definitiva",
   "auto": true
  },
+ "corrosion": {
+  "name": "Corrosión",
+  "lang": null,
+  "rarity": "common",
+  "damage_type": "venom",
+  "nature": "physical",
+  "role": "damage",
+  "description": "Inflige +1% más daño a los enemigos por cada acumulacin de Veneno que tengan",
+  "auto": true
+ },
  "cortesprofundos": {
   "name": "Cortes Profundos",
   "lang": "es",
@@ -779,6 +789,16 @@
   "description": "Cuando el HP <50%, Barrido también restaurará un poco de HP.",
   "auto": true
  },
+ "endurecidolv": {
+  "name": "Endurecido-Lv.2",
+  "lang": null,
+  "rarity": "common",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "damage",
+  "description": "Reducción de Daño +15%",
+  "auto": true
+ },
  "energetic": {
   "name": "Energetic",
   "lang": "en",
@@ -977,6 +997,16 @@
   "nature": "physical",
   "role": "support",
   "description": "Cuando el HP <40%, Tasa de evasión ",
+  "auto": true
+ },
+ "evasionespiritual": {
+  "name": "Evasión-Espiritual",
+  "lang": "es",
+  "rarity": "legendary",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "support",
+  "description": "Tasa de Evasiôn . Tras esquivar con éxito, obtėn 1 acumulación de [Embestida Espiritual], aumentando el Daño de Habilidad en +10% y la Tasa de Critico en +4%, acumulándose hasta 10 veces, con duración hasta el final de la batalla.",
   "auto": true
  },
  "evasionninja": {
@@ -1627,6 +1657,16 @@
   "nature": "physical",
   "role": "damage",
   "description": "Tasa de Combo +30%, gana ATQ +10% con cada Ataque Combo, dura hasta el final de la batalla.",
+  "auto": true
+ },
+ "maestriadecontraataquelv": {
+  "name": "Maestria de Contraataque-Lv.2",
+  "lang": null,
+  "rarity": "legendary",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "damage",
+  "description": "Tasa de Contraataque +45%, obtên DEF +10% con cada Contraataque, dura hasta el final de la batalla.",
   "auto": true
  },
  "maestriadefinitiva": {

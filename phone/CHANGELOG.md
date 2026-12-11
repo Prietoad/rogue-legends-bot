@@ -1,5 +1,7 @@
 # Changelog (phone app)
 
+## 0.9.1 (2026-12-11)
+- Same fixes as the desktop bot 1.14.1: the renamed "Torre Carmesí" tower is recognized again, and the daily loyalty free revive is taken on death. Not tried on a phone yet.
 ## 0.9.0 (2026-11-17)
 - Same change as the desktop bot 1.14.0: "Last unlocked" moves on to the newly unlocked level after each win, instead of replaying the level it beat. Not tried on a phone yet.
 

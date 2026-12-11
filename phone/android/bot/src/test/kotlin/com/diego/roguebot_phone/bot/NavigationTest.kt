@@ -394,6 +394,12 @@ class NavigationTest {
     }
 
     @Test
+    fun withoutAdsTheLoyaltyFreeReviveIsStillTaken() {
+        val actions = play(listOf(s(LevelScreen.REVIVE_LOYALTY, P(778, 1456)), s(LevelScreen.VICTORY, P(720, 2220))))
+        assertEquals(listOf("tap" to P(778, 1456), "tap" to P(720, 2220)), actions)
+    }
+
+    @Test
     fun withoutAdsTheLevelEndContinuesInsteadOfDoubling() {
         L.setLanguage("es")
         val actions = play(listOf(s(LevelScreen.DOUBLE_REWARD, P(1150, 2220)), s(LevelScreen.VICTORY, P(720, 2220))),

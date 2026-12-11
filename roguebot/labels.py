@@ -106,6 +106,10 @@ FORTUNE_TELLER = _l("adivino", "fortune teller")             # balls that may gi
 FIGHT_ROUND = _l("ronda", "round")                   # "Ronda 3/30" / "Round 4/30"
 REVIVE_PROMPT = _l("revivir ahora", "revive")        # "¡Revivir ahora!" on death, 10 s countdown (English guessed)
 REVIVE_FREE = _l("gratis", "free")                   # exact; yellow video button (the green one costs 60 gems)
+# Loyalty free revive (seen 2026-12-11, shown before the video one): "Resurrecciones gratis restantes hoy: 1/1" +
+# green "Revivir" button with the loyalty crown. Not an ad. English guessed.
+REVIVE_LOYALTY = _l("resurrecciones gratis", ("free revives", "free resurrections"))
+REVIVE_BUTTON = _l("revivir", "revive")             # exact; the loyalty popup button
 PATH_OPTION = _l("camino", "path")                   # board fork cards "Camino A" / "Camino B" (Heliora); en guessed
 PATH_SHOP = _l(("shop", "market"), ("shop", "market"))  # exact; the sign drawn on a fork card when the path leads to a shop ("SHOP", "BLACK / MARKET")
 EVENT_REST = _l("descansar", "rest")                 # "Un Momento de Descanso": restores 48% HP; en guessed
@@ -148,7 +152,7 @@ PETS = _l(("reino de las mascotas", "reino de mascotas"), ("pet kingdom", "petki
 CHALLENGE = _l(("desafiar", "desafio"), "challenge")  # exact (arena/tower/mines/raid button; tower: "Desafío")
 ARENA_PANEL = _l("desafio de la arena", "arena challenge")  # opponent list title
 FREE_REFRESH = _l("recarga gratis", "free refresh")  # opponent list refresh, only when free
-TOWER_TITLE = _l("torre de los heroes", "tower of heroes")
+TOWER_TITLE = _l(("torre de los heroes", "torre carmesi"), ("tower of heroes", "crimson tower"))  # renamed "Torre Carmesí" 2026-12 (en guessed)
 TOWER_NEXT_FLOOR = _l("proximo piso", "next floor")  # tower victory: starts the next floor (one more ticket); en guessed
 TOWER_CLEARED = _l(("felicidades", "enhorabuena"), "congratulations on clearing")  # whole tower done: chest (es guessed)
 DIFFICULTY = _l("dificultad", "difficulty")          # mines / pet popup

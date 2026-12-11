@@ -33967,6 +33967,175 @@
 "detect_language": null
 }
 },
+"level_revive_loyalty.png": {
+"lang": "es",
+"texts": [
+[
+"EXP",
+29,
+59,
+92,
+98
+],
+[
+"Lv.4",
+120,
+55,
+230,
+105
+],
+[
+"0/62,2m",
+459,
+54,
+671,
+104
+],
+[
+"13,7m",
+867,
+52,
+1008,
+105
+],
+[
+"3,6m",
+1150,
+52,
+1270,
+105
+],
+[
+"162",
+123,
+147,
+222,
+203
+],
+[
+"Ronda5/30",
+590,
+149,
+848,
+197
+],
+[
+"Revivir ahora!",
+447,
+753,
+990,
+859
+],
+[
+"10",
+559,
+1033,
+897,
+1295
+],
+[
+"Resurrecciones gratis restantes hoy: 1/1",
+280,
+1285,
+1154,
+1348
+],
+[
+"Revivir",
+664,
+1416,
+893,
+1496
+],
+[
+"x4",
+51,
+2252,
+154,
+2330
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": null,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": true,
+"is_loading": false,
+"close_button": null,
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "revive_loyalty",
+"tap": [
+778,
+1456
+]
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": 162,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": 0.0,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": null,
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": null,
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
 "level_reward_claim.png": {
 "lang": "es",
 "texts": [
@@ -48892,6 +49061,212 @@
 "parse_arena": null,
 "parse_arena_opponents": null,
 "parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": null,
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
+"tower_crimson.png": {
+"lang": "es",
+"texts": [
+[
+"11/10",
+788,
+58,
+919,
+108
+],
+[
+"15871",
+1036,
+63,
+1163,
+108
+],
+[
+"7179552",
+1276,
+67,
+1411,
+101
+],
+[
+"Torre Carmesi 1",
+483,
+223,
+950,
+304
+],
+[
+"Piso 3",
+558,
+309,
+882,
+441
+],
+[
+"Recompensas",
+567,
+464,
+870,
+522
+],
+[
+"x15,2k",
+582,
+634,
+708,
+678
+],
+[
+"420m",
+642,
+1607,
+808,
+1670
+],
+[
+"3/10",
+151,
+1664,
+264,
+1716
+],
+[
+"Avance",
+666,
+2214,
+781,
+2250
+],
+[
+"Por defecto",
+160,
+2247,
+345,
+2286
+],
+[
+"automático",
+667,
+2249,
+837,
+2283
+],
+[
+"al siguiente nivel",
+668,
+2283,
+912,
+2318
+],
+[
+"Desafio",
+619,
+2384,
+820,
+2446
+],
+[
+"1",
+750,
+2449,
+784,
+2500
+],
+[
+"Clasificaciôn",
+1194,
+2461,
+1393,
+2504
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": 11,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": false,
+"is_loading": false,
+"close_button": null,
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "unknown",
+"tap": null
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": null,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": null,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": [
+120,
+2447
+],
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": {
+"challenge": [
+"Desafio",
+619,
+2384,
+820,
+2446
+],
+"tickets": 11
+},
 "parse_dojo": null,
 "parse_dive": null,
 "menu_daily": null,

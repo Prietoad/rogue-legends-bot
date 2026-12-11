@@ -247,6 +247,7 @@ class LevelScreen(Enum):
     DEFEAT = "defeat"            # "DERROTA" + Continuar
     DOUBLE_REWARD = "double_reward"  # end screen "x2 Rewards" ad button; tapped before Continuar
     REVIVE = "revive"            # "¡Revivir ahora!" on death: free video revive (never the gem button)
+    REVIVE_LOYALTY = "revive_loyalty"  # the same popup with the daily loyalty free revive: not an ad, always tapped
     SKILL_PICK = "skill_pick"    # "¡SUBISTE DE NIVEL!" / "¡SUBIDA DE PODER!"
     BOARD_READY = "board_ready"  # red dice button active
     AUTO_PLAY = "auto_play"      # green dice "Toca para Detener": the game rolls by itself; never tap it (stops it)
@@ -530,6 +531,10 @@ def classify_level_screen(img: np.ndarray, texts: list[Text]) -> LevelState:
         return LevelState(LevelScreen.MINER)
     # Revive popup (over a fight). Checked late: skill/shop cards can mention "Revive" too.
     if find(texts, L.REVIVE_PROMPT):
+        loyalty, button = find(texts, L.REVIVE_LOYALTY), find(texts, L.REVIVE_BUTTON, exact=True)
+        left = re.search(r"(\d+)\s*/\s*\d+", loyalty.norm) if loyalty else None
+        if loyalty and button and button.center[1] > loyalty.center[1] and not (left and left.group(1) == "0"):
+            return LevelState(LevelScreen.REVIVE_LOYALTY, button.center)
         free = find(texts, L.REVIVE_FREE, exact=True)
         if free and _yellow_button(img, free.center):  # the video button is yellow; the gem one green
             return LevelState(LevelScreen.REVIVE, free.center)

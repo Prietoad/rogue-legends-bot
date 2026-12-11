@@ -88,6 +88,8 @@ object L {
     val FIGHT_ROUND = l("ronda", "round")
     val REVIVE_PROMPT = l("revivir ahora", "revive")
     val REVIVE_FREE = l("gratis", "free")
+    val REVIVE_LOYALTY = l("resurrecciones gratis", listOf("free revives", "free resurrections"))  // loyalty free revive; en guessed
+    val REVIVE_BUTTON = l("revivir", "revive")  // exact; the loyalty popup button
     val LEVEL_MODIFIERS = l("modificadores de nivel", "level modifiers")
     val PATH_OPTION = l("camino", "path")  // board fork cards "Camino A" / "Camino B" (Heliora); en guessed
     val PATH_SHOP = l(listOf("shop", "market"), listOf("shop", "market"))  // exact; the sign drawn on a fork card that leads to a shop
@@ -130,7 +132,7 @@ object L {
     val CHALLENGE = l(listOf("desafiar", "desafio"), "challenge")
     val ARENA_PANEL = l("desafio de la arena", "arena challenge")
     val FREE_REFRESH = l("recarga gratis", "free refresh")
-    val TOWER_TITLE = l("torre de los heroes", "tower of heroes")
+    val TOWER_TITLE = l(listOf("torre de los heroes", "torre carmesi"), listOf("tower of heroes", "crimson tower"))  // renamed "Torre Carmesí" 2026-12 (en guessed)
     val TOWER_NEXT_FLOOR = l("proximo piso", "next floor")  // tower victory: the next floor right away; en guessed
     val TOWER_CLEARED = l(listOf("felicidades", "enhorabuena"), "congratulations on clearing")
     val DIFFICULTY = l("dificultad", "difficulty")

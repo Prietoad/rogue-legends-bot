@@ -213,6 +213,14 @@ def test_tower_spanish(ocr):
     assert screen.challenge.center[1] > 2300
 
 
+def test_tower_renamed_crimson_tower(ocr):
+    """Seen live 2026-12-10: the tower is now "Torre Carmesí 1" (same screen, new style), tickets "11/10"."""
+    _, texts = load(ocr, "tower_crimson.png")
+    screen = parse_tower(texts)
+    assert screen is not None and screen.tickets == 11
+    assert screen.challenge.center[1] > 2300
+
+
 @pytest.mark.parametrize("name", ["en_guild.png", "guild_map.png"])
 def test_guild_map_raid_boss(ocr, name):
     """Spanish wraps the label over two lines ("Jefe de" / "Incursión")."""
