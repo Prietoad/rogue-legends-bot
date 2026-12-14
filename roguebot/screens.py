@@ -10,7 +10,8 @@ import numpy as np
 
 from roguebot import config, labels as L
 from roguebot.skills import RARITY_NAMES
-from roguebot.vision import Ocr, Text, find, match_template, matches, parse_level_number, parse_world_number
+from roguebot.vision import (Ocr, Text, color_spots, find, match_template, matches, parse_level_number,
+                             parse_world_number)
 
 
 class Mode(Enum):
@@ -71,11 +72,62 @@ def parse_lobby(texts: list[Text]) -> Lobby | None:
 
 
 def parse_world_map(texts: list[Text]) -> dict[str, Text] | None:
-    """The "Mapa Mundial" screen: each known world's name label (tapping it enters that world), or None
-    on another screen. A world still locked or not in the game yet is simply not tapped by name."""
+    """The "Mapa Mundial" screen: each known world's name label (tapping it enters that world), the Portal
+    del Caos's under config.CHAOS, or None on another screen. A world still locked or not in the game yet
+    is simply not tapped by name."""
     if not find(texts, L.WORLD_MAP_TITLE) or find(texts, L.PATROL):
         return None
-    return {w: t for w in config.WORLDS if (t := find(texts, w, exact=True))}
+    worlds = {w: t for w in config.WORLDS if (t := find(texts, w, exact=True))}
+    if portal := find(texts, L.CHAOS_PORTAL, exact=True):
+        worlds[config.CHAOS] = portal
+    return worlds
+
+
+# --- Portal del Caos --------------------------------------------------------------------
+
+def chaos_map(texts: list[Text]) -> bool:
+    """The Portal del Caos node map ("Reino del Caos"), with no node card open."""
+    return bool(find(texts, L.CHAOS_TITLE)) and not find(texts, L.CHAOS_INTENSITY)
+
+
+def chaos_energy(texts: list[Text]) -> int | None:
+    """The portal's own energy, top-right "35/30" (it can be above the max)."""
+    for t in texts:
+        m = _ENERGY_RE.match(t.norm)
+        if m and t.center[1] < config.TOP_BAR_MAX_Y and _in_range(t.center[0], config.CHAOS_ENERGY_X):
+            return int(m.group(1))
+    return None
+
+
+def chaos_nodes(img: np.ndarray) -> list[tuple[int, int]]:
+    """The nodes that can be played next: they glow blue (unlabeled, found by colour). Only on the map
+    with no card open (the cards' pictures are blue too)."""
+    return color_spots(img, config.CHAOS_MAP_Y, config.CHAOS_GLOW_HSV, config.CHAOS_GLOW_CELLS,
+                       config.CHAOS_GLOW_MIN, config.CHAOS_NODE_GAP)
+
+
+@dataclass(frozen=True)
+class ChaosCard:
+    """A node's card: level name, "Intensidad", modifiers, rewards, "Inicio" with its ⚡ cost."""
+    intensity: int          # index in L.CHAOS_INTENSITIES: 0 = Normal (easiest)
+    start: Text | None      # None: the node can't be played (not reached yet)
+    cost: int | None
+
+
+def parse_chaos_card(texts: list[Text]) -> ChaosCard | None:
+    label = find(texts, L.CHAOS_INTENSITY)
+    if not (label and find(texts, L.CHAOS_TITLE)):
+        return None
+    # "Intensidad: Muy" + "Caótico" on the next line
+    words = " ".join(t.norm for t in texts if t is label or (0 < t.center[1] - label.center[1] < 70
+                                                               and abs(t.center[0] - label.center[0]) < 250))
+    intensity = max((i for i, level in enumerate(L.CHAOS_INTENSITIES) if any(v in words for v in level.variants)),
+                    default=0)
+    start = find(texts, L.START_NORMAL, exact=True)
+    lo, hi = config.CHAOS_COST_ABOVE_START
+    cost = next((int(t.norm) for t in texts if start and t.norm.isdigit() and lo < start.center[1] - t.center[1] < hi
+                 and abs(t.center[0] - start.center[0]) < 150), None)
+    return ChaosCard(intensity, start, cost)
 
 
 def is_star_list(texts: list[Text]) -> bool:

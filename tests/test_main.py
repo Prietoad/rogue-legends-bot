@@ -721,3 +721,37 @@ def test_alternate_continues_with_the_same_mode_after_a_recovery(monkeypatch):
     nav = Nav(energy=10)
     run_with(monkeypatch, nav, [V, V], build_request("alternate", "stars", "3"))
     assert [s for s in nav.started if s != "detect"] == [("normal", "stars", 3), ("elite", "stars", 3)]
+
+
+class ChaosNav(FakeNav):
+    """Portal del Caos: its own energy, 10 per node; the lobby energy is never spent."""
+    def __init__(self, energy, chaos, missing=False):
+        super().__init__(energy)
+        self.chaos, self.missing = chaos, missing
+
+    def start_chaos(self):
+        if self.missing:
+            raise main.ChaosUnavailable("The Portal del Caos is not on the World Map")
+        if self.chaos < main.config.CHAOS_MIN_ENERGY:
+            return False
+        self.chaos -= 10
+        self.started.append("chaos")
+        return True
+
+
+def test_chaos_world_plays_nodes_until_its_energy_runs_out(monkeypatch):
+    """Requested 2026-12-14: the Portal del Caos is chosen as a world; no mode or level choice."""
+    from roguebot.request import build_request
+    nav = ChaosNav(energy=42, chaos=35)
+    report = run_with(monkeypatch, nav, [D, V, D], build_request("elite", "latest", "", world="chaos"))
+    assert report.results == [D, V, D] and nav.started[1:] == ["chaos"] * 3
+    assert nav.energy == 42 and nav.claims == 0  # the lobby energy is not used, no energy claims
+    assert FakeRoutine.patrols == 4  # the patrol is still claimed before each node (and before the last check)
+
+
+def test_chaos_world_missing_plays_the_current_world(monkeypatch):
+    """Missing features never stop the run: no portal -> the usual levels."""
+    from roguebot.request import build_request
+    nav = ChaosNav(energy=10, chaos=0, missing=True)
+    report = run_with(monkeypatch, nav, [V, V], build_request("normal", "latest", "", world="chaos"))
+    assert report.results == [V, V] and nav.started[1:] == [("latest", 13)] * 2 and FakeEmulator.shutdowns == 0

@@ -252,4 +252,77 @@ object ModeScreens {
         if (find(texts, L.DEFEAT) != null) return FightResult(false, button)
         return null
     }
+
+    // --- Guild voyages ---
+
+    private val COUNT_RE = Regex("(\\d+)\\s*/\\s*(\\d+)\\s*$")
+    private val SHIP_ARRIVAL_RE = Regex("[il1]lega|arriv")  // "Barco de biff · llega en 5m" (OCR: "Ilega")
+    private val SHIP_NAME_TAIL_RE = Regex("[^a-z0-9#]+$")
+
+    /** "Viajes restantes hoy: 0/3" -> (0, 3). */
+    private fun count(t: Text?): Pair<Int, Int>? =
+        t?.let { COUNT_RE.find(it.norm) }?.let { it.groupValues[1].toInt() to it.groupValues[2].toInt() }
+
+    /** The guild map's "Viajes"/"Voyages" harbour label (bottom left, under the guild buildings). */
+    fun voyagesLabel(texts: List<Text>): Text? = texts.firstOrNull { matches(it, L.VOYAGES, exact = true) && it.center.y > 1800 }
+
+    data class VoyageScreen(val voyagesLeft: Int?, val collect: Text?, val plunderTab: Text?)
+
+    /** The harbour's "Viaje" tab: our docks, a ship back to collect, the voyages left today. */
+    fun parseVoyages(texts: List<Text>): VoyageScreen? {
+        val left = find(texts, L.VOYAGES_LEFT) ?: return null
+        return VoyageScreen(count(left)?.first, find(texts, L.VOYAGE_COLLECT, exact = true), plunderTab(texts))
+    }
+
+    fun plunderTab(texts: List<Text>): Text? =
+        texts.firstOrNull { matches(it, L.PLUNDER, exact = true) && it.center.y > Config.PLUNDER_PANEL_Y.second }
+
+    /** A rival ship's panel. `id` tells the ships apart while stepping through them (OCR reads tier and
+     *  power more steadily than names). */
+    data class Ship(val name: String, val tier: Int?, val power: Long?, val plundered: Boolean, val button: Text?) {
+        val id: Pair<Int?, Long?> get() = tier to power
+    }
+
+    data class PlunderScreen(val attempts: Int?, val ship: Ship?, val freeRefresh: Text?)
+
+    private fun shipTier(t: Text): Int? = L.SHIP_TIERS.indexOfFirst { matches(t, it, exact = true) }.takeIf { it >= 0 }
+
+    /** The harbour's "Saqueo" tab ("Barcos Rivales"). With `img` and `ocr`, a defender power that full-frame
+     *  OCR misses is read again from a crop. */
+    fun parsePlunder(texts: List<Text>, img: Frame? = null, ocr: Ocr? = null): PlunderScreen? {
+        if (find(texts, L.PLUNDER_TITLE) == null) return null
+        val attempts = count(find(texts, L.PLUNDER_ATTEMPTS))?.first
+        val panel = texts.filter { it.center.y > Config.PLUNDER_PANEL_Y.first && it.center.y < Config.PLUNDER_PANEL_Y.second }
+        val header = find(panel, L.PLUNDER_SHIP)
+        var ship: Ship? = null
+        if (header != null) {
+            val name = SHIP_NAME_TAIL_RE.replace(SHIP_ARRIVAL_RE.split(header.norm)[0], "")
+            val tier = panel.firstNotNullOfOrNull { shipTier(it) }
+            val r = Config.PLUNDER_POWER_REGION
+            val power = panel.firstNotNullOfOrNull {
+                if (it.center.x > r.x1 && it.center.x < r.x2 && it.center.y > r.y1 && it.center.y < r.y2) parsePower(it.norm) else null
+            } ?: if (img != null && ocr != null) ocr.read(img, r).firstNotNullOfOrNull { parsePower(it.norm) } else null
+            val done = count(find(panel, L.PLUNDERED))
+            ship = Ship(name, tier, power, done != null && done.first >= done.second, find(panel, L.PLUNDER, exact = true))
+        }
+        return PlunderScreen(attempts, ship, find(texts, L.FREE_REFRESH))
+    }
+
+    /** Rival ships on the plunder tab's sea (unlabeled: found by their wooden hulls), best match first. */
+    fun shipSpots(img: Frame): List<P> = colorSpots(img, Config.PLUNDER_SEA_Y, Config.PLUNDER_HULL_HSV,
+        Config.PLUNDER_HULL_CELLS, Config.PLUNDER_HULL_MIN, Config.PLUNDER_HULL_GAP)
+
+    /** The best tier whose defender is weaker than us and that can still be plundered; the weakest defender
+     *  among the same tier. null if no ship qualifies. */
+    fun pickShip(ownPower: Long, ships: List<Ship>): Int? = ships.indices
+        .filter { ships[it].power != null && ships[it].power!! < ownPower && !ships[it].plundered && ships[it].tier != null }
+        .minWithOrNull(compareBy({ ships[it].tier }, { ships[it].power }))
+
+    /** Our power in the lobby, top-left under the name ("262,9m"). */
+    fun parseOwnPower(texts: List<Text>): Long? {
+        val r = Config.LOBBY_POWER_REGION
+        return texts.firstNotNullOfOrNull {
+            if (it.center.x > r.x1 && it.center.x < r.x2 && it.center.y > r.y1 && it.center.y < r.y2) parsePower(it.norm) else null
+        }
+    }
 }

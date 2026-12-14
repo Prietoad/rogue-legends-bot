@@ -310,7 +310,7 @@ def test_world_option(app, tmp_path, monkeypatch):
     """Requested 2026-11-14: pick the world whose levels are played (the game's "Mapa Mundial")."""
     from roguebot import config, settings
     assert app.world.get() == ""  # default: whichever world the game is in (accounts without worlds)
-    assert list(app.world_picker.cget("values")) == ["Current", "Everdale", "Heliora"]
+    assert list(app.world_picker.cget("values")) == ["Current", "Everdale", "Heliora", "Chaos Portal"]
     app.set_language("es")
     assert list(app.world_picker.cget("values"))[0] == "El actual" and TEXTS["es"]["world"] == "Mundo"
     seen = []
@@ -353,3 +353,29 @@ def test_alternate_mode_option(app, tmp_path, monkeypatch):
         assert app.mode.get() == "alternate"
     finally:
         app.mode.set(before)
+
+
+def test_chaos_world_option_greys_out_mode_and_level(app, tmp_path, monkeypatch):
+    """Requested 2026-12-14: the Portal del Caos is picked as a world; it has no mode or level choice."""
+    from roguebot import config, settings
+    monkeypatch.setattr(app, "settings_path", tmp_path / "settings.json")
+    try:
+        app.world_picker.current(3)
+        app.world_picker.event_generate("<<ComboboxSelected>>")
+        app.root.update()
+        assert app.world.get() == config.CHAOS
+        assert all(str(b.cget("state")) == "disabled" for b in (*app.mode_buttons, *app.source_buttons))
+        app._save_options()
+        assert settings.load(tmp_path / "settings.json")["world"] == config.CHAOS
+        app.set_language("es")
+        assert app.world_picker.get() == "Portal del Caos"
+        app.world_picker.current(1)
+        app.world_picker.event_generate("<<ComboboxSelected>>")
+        app.root.update()
+        assert all(str(b.cget("state")) == "normal" for b in (*app.mode_buttons, *app.source_buttons))
+        app._restore_options({"world": config.CHAOS})
+        assert app.world.get() == config.CHAOS and str(app.mode_buttons[0].cget("state")) == "disabled"
+    finally:
+        app.world.set("")
+        app._toggle_level()
+        app.set_language("en")

@@ -73,14 +73,14 @@ def test_failed_part_is_reported_and_the_next_one_runs(monkeypatch):
     monkeypatch.setattr(r, "vip", lambda: routine.DONE)
     monkeypatch.setattr(r, "donate", lambda: routine.DONE)
     monkeypatch.setattr(r, "patrol", lambda: routine.DONE)
-    for part in ("daily", "mail", "dojo", "dive"):
+    for part in ("daily", "mail", "dojo", "dive", "voyage"):
         monkeypatch.setattr(r, part, lambda: routine.DONE)
     results = r.run_parts()
     assert results == [("vip", "done"), ("daily", "done"), ("mail", "done"), ("patrol", "done"), ("arena", "failed"),
                        ("dojo", "done"), ("tower", "done"), ("dive", "done"), ("mines", "done"), ("pets", "done"),
-                       ("raid", "skipped"), ("donate", "done")]
+                       ("raid", "skipped"), ("donate", "done"), ("voyage", "done")]
     assert ran == ["ok"]
-    assert r.nav.lobby_visits == 7  # stays in the modes tab; lobby after VIP, daily, mail, patrol, modes, raid, donation
+    assert r.nav.lobby_visits == 8  # stays in the modes tab; lobby after VIP, daily, mail, patrol, modes, raid, donation, voyages
 
 
 def skill_screen(chosen, needed, rarities):
@@ -325,6 +325,18 @@ def test_patrol_reward_is_only_claimed_after_2_hours(monkeypatch):
     assert r.patrol_wait == 1  # due in 1 s: the next level opens it again
 
 
+def test_patrol_reward_with_an_unreadable_counter_is_claimed(monkeypatch):
+    """Live 2026-12-13: past its 8 h cap the counter was unreadable on every visit and never claimed again."""
+    labels.set_language("es")
+    monkeypatch.setattr(routine.config, "UI_SETTLE", 0)
+    monkeypatch.setattr(routine, "parse_quick_patrol", _fake_quick)
+    capped = [Text("Tiempo de patrulla:", 560, 1025, 860, 1070)] + PATROL[1:]
+    r = make([PATROL_LOBBY, capped, CLAIM_ES, PATROL, quick(0, 0)])
+    assert r.patrol() == routine.DONE
+    assert r.device.taps[:3] == [(720, 1922), (945, 1775), (720, 2320)]  # patrol, claim, reward
+    assert r.patrol_wait == routine.config.PATROL_CLAIM_AFTER
+
+
 def test_a_stale_free_donation_frame_is_never_tapped_again(monkeypatch):
     """Right after the free donation the screen can still show "Gratis" for a moment while the game
     already put the 25-gem price on that button: the bot must wait to see it change."""
@@ -349,7 +361,7 @@ def test_open_mode_waits_for_the_list_to_stop_after_scrolling():
 def test_a_stuck_lobby_between_parts_does_not_abort_the_routine(monkeypatch):
     """Review: go_to_lobby raising between parts used to skip every remaining part."""
     r = make([])
-    for part in ("vip", "daily", "mail", "arena", "dojo", "tower", "dive", "patrol", "raid", "donate"):
+    for part in ("vip", "daily", "mail", "arena", "dojo", "tower", "dive", "patrol", "raid", "donate", "voyage"):
         monkeypatch.setattr(r, part, lambda: routine.DONE)
     monkeypatch.setattr(r, "dungeon", lambda label: routine.DONE)
     monkeypatch.setattr(r, "_back_to_modes", lambda: True)
@@ -578,7 +590,7 @@ def test_run_parts_resumes_after_a_restart_at_the_part_that_broke(monkeypatch):
                 raise error
             return routine.DONE
         return run
-    for name in ("vip", "daily", "mail", "arena", "dojo", "dive", "patrol", "raid", "donate"):
+    for name in ("vip", "daily", "mail", "arena", "dojo", "dive", "patrol", "raid", "donate", "voyage"):
         monkeypatch.setattr(r, name, part(name))
     monkeypatch.setattr(r, "tower", part("tower", RuntimeError("emulator froze")))
     monkeypatch.setattr(r, "dungeon", lambda label: routine.DONE)
@@ -589,13 +601,13 @@ def test_run_parts_resumes_after_a_restart_at_the_part_that_broke(monkeypatch):
     calls.clear()
     monkeypatch.setattr(r, "tower", part("tower"))
     results = r.run_parts(progress)  # after the restart: from the tower on, nothing done twice
-    assert calls == ["tower", "dive", "raid", "donate"]  # the patrol ran before the modes
+    assert calls == ["tower", "dive", "raid", "donate", "voyage"]  # the patrol ran before the modes
     assert [p for p, _ in results] == list(routine.PARTS)
 
 
 def test_a_part_that_keeps_breaking_the_run_is_marked_failed(monkeypatch):
     r = make([MODES_TOP] * 40)
-    for name in ("vip", "daily", "mail", "arena", "dojo", "dive", "patrol", "raid", "donate", "tower"):
+    for name in ("vip", "daily", "mail", "arena", "dojo", "dive", "patrol", "raid", "donate", "voyage", "tower"):
         monkeypatch.setattr(r, name, lambda: routine.DONE)
     monkeypatch.setattr(r, "dungeon", lambda label: (_ for _ in ()).throw(RuntimeError("frozen")))
     progress = {}
@@ -611,7 +623,7 @@ def test_a_failed_part_left_stuck_restarts_and_resumes_at_the_next_part(monkeypa
     """A part that fails where the lobby can't be reached any more (a screen nothing recognizes) used to
     make every following part fail too; now the run restarts the emulator and goes on with the next part."""
     r = make([])
-    for part in ("vip", "daily", "mail", "dojo", "tower", "dive", "patrol", "raid", "donate"):
+    for part in ("vip", "daily", "mail", "dojo", "tower", "dive", "patrol", "raid", "donate", "voyage"):
         monkeypatch.setattr(r, part, lambda: routine.DONE)
     monkeypatch.setattr(r, "dungeon", lambda label: routine.DONE)
     monkeypatch.setattr(r, "arena", lambda: (_ for _ in ()).throw(NavigationError("Expected the arena screen")))
@@ -652,3 +664,75 @@ def test_back_to_modes_opens_the_cleared_tower_chest(monkeypatch):
     r._capture = capture
     assert r._back_to_modes()
     assert r.device.taps == [routine.config.TOWER_CHEST, (720, 2322), (120, 2447)]  # chest, claim, ←
+
+
+# --- guild voyages ------------------------------------------------------------------------------
+
+VOYAGE_LOBBY = GUILD_LOBBY + [Text("262,9m", 221, 109, 396, 167)]
+GUILD_MAP_HARBOUR = GUILD_MAP + [Text("Viajes", 514, 2147, 680, 2224)]
+VOYAGES = [Text("Viajes", 113, 69, 307, 149), Text("Viajes restantes hoy: 0/3", 965, 203, 1398, 251),
+           Text("Saqueo", 898, 2470, 1091, 2534)]
+VOYAGES_COLLECT = VOYAGES + [Text("Recolectar", 840, 2157, 1150, 2229)]
+
+
+def plunder(attempts, *ship):
+    return [Text("Barcos Rivales", 120, 76, 542, 136), Text(f"Intentos restantes hoy: {attempts}/2", 929, 210, 1397, 256),
+            Text("Recarga Gratis", 1108, 1468, 1404, 1526), Text("Saqueo", 897, 2470, 1094, 2536), *ship]
+
+
+def ship(name, tier, power, done=0):
+    return [Text(f"Barco de {name} - llega en 5m 7s", 831, 1605, 1383, 1658), Text(f"Saqueado {done}/2", 990, 1748, 1267, 1796),
+            Text(tier, 1072, 1820, 1195, 1887), Text(power, 331, 1874, 450, 1920), Text("Saqueo", 619, 2138, 817, 2207)]
+
+
+def voyage_routine(monkeypatch, screens):
+    labels.set_language("es")
+    monkeypatch.setattr(routine.config, "UI_SETTLE", 0)
+    monkeypatch.setattr(routine, "ship_spots", lambda img: [(720, 730)])
+    r = make(screens)
+    r.pressed, r.fights = [], 0
+    r._press = lambda button, left=None: r.pressed.append(button.center)
+    r._fight = lambda next_floor=False: setattr(r, "fights", r.fights + 1)
+    return r
+
+
+def test_voyages_collect_then_plunder_the_best_weaker_ship(monkeypatch):
+    """Seen 2026-12-14: tiers Común (white) < Superior (green) < Raro (blue) < Épico (purple); the › arrow
+    steps through the ships and wraps around."""
+    common, epic, strong = ship("a", "Común", "2,7m"), ship("biff", "Épico", "24,9m"), ship("z", "Épico", "300m")
+    r = voyage_routine(monkeypatch, [VOYAGE_LOBBY, GUILD_MAP_HARBOUR, VOYAGES_COLLECT, CLAIM_ES, CLAIM_ES, VOYAGES,
+                                     plunder(1), plunder(1),                 # plunder tab, then the ships' frame
+                                     plunder(1, *common),                    # the tapped ship
+                                     plunder(1, *epic), plunder(1, *epic),   # › (change, then read)
+                                     plunder(1, *strong), plunder(1, *strong),
+                                     plunder(1, *common), plunder(1, *common),  # back to the first: all read
+                                     plunder(1, *common),                    # select: ›
+                                     plunder(1, *epic), plunder(1, *epic),   # the epic one shows
+                                     plunder(0)])
+    assert r.voyage() == routine.DONE
+    assert r.device.taps == [routine.config.GUILD_BUTTON, (597, 2185), (995, 2193), (720, 2320), (994, 2502),
+                             (720, 730)] + [routine.config.PLUNDER_NEXT] * 4
+    assert r.pressed == [(718, 2172)] and r.fights == 1  # the epic one weaker than us (262,9m), not the stronger epic
+
+
+def test_plunder_without_a_weaker_ship_uses_the_free_refresh_once(monkeypatch):
+    strong = ship("z", "Épico", "300m")
+    r = voyage_routine(monkeypatch, [VOYAGE_LOBBY, GUILD_MAP_HARBOUR, VOYAGES,
+                                     plunder(1), plunder(1), *[plunder(1, *strong)] * 3,  # one ship: › shows it again
+                                     plunder(1), plunder(1), *[plunder(1, *strong)] * 3])  # after the refresh
+    monkeypatch.setattr(routine.config, "CHANGE_TIMEOUT", 0)  # one ship: › shows the same one again
+    assert r.voyage() == routine.DONE
+    assert r.device.taps.count((1256, 1497)) == 1 and r.pressed == []  # "Recarga Gratis" once, no attack
+
+
+def test_plunder_with_no_attempts_left_reads_no_ship(monkeypatch):
+    r = voyage_routine(monkeypatch, [VOYAGE_LOBBY, GUILD_MAP_HARBOUR, VOYAGES, plunder(0)])
+    assert r.voyage() == routine.DONE
+    assert r.device.taps == [routine.config.GUILD_BUTTON, (597, 2185), (994, 2502)]
+
+
+def test_voyages_skipped_outside_a_guild_or_without_the_harbour(monkeypatch):
+    r = voyage_routine(monkeypatch, [ES_LOBBY])
+    assert r.voyage() == routine.SKIPPED and r.device.taps == []
+    r = voyage_routine(monkeypatch, [VOYAGE_LOBBY, GUILD_MAP])  # a guild map from before the update
+    assert r.voyage() == routine.SKIPPED and r.device.taps == [routine.config.GUILD_BUTTON]

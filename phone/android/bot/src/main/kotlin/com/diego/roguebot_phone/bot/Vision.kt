@@ -128,6 +128,43 @@ fun hsv(r: Int, g: Int, b: Int): IntArray {
     return intArrayOf(h, s, v)
 }
 
+const val COLOR_CELL = 40  // colorSpots: px per grid cell; every 2nd pixel of each row and column is counted
+
+/**
+ * Port of vision.color_spots: centers of the squares of `cells` x `cells` grid cells holding the most pixels in
+ * the HSV range (OpenCV's 8-bit HSV), best first, each holding at least `minCount` counted pixels and more than
+ * `minGap` px away (x or y) from a better one. For unlabeled things found by colour (ships, a glowing map node).
+ */
+fun colorSpots(img: Frame, yRange: Pair<Int, Int>, hsvRange: Pair<IntArray, IntArray>, cells: Int,
+               minCount: Int, minGap: Int): List<P> {
+    val y0 = yRange.first; val y1 = minOf(yRange.second, img.height)
+    val (lo, hi) = hsvRange
+    val c = COLOR_CELL / 2
+    val sampledRows = (y1 - y0 + 1) / 2; val sampledCols = (img.width + 1) / 2
+    val rows = sampledRows / c; val cols = sampledCols / c
+    val grid = Array(rows) { IntArray(cols) }
+    for (i in 0 until rows * c) for (j in 0 until cols * c) {
+        val px = img.pixels[(y0 + 2 * i) * img.width + 2 * j]
+        val h = hsv((px shr 16) and 0xFF, (px shr 8) and 0xFF, px and 0xFF)
+        if ((0..2).all { h[it] in lo[it]..hi[it] }) grid[i / c][j / c]++
+    }
+    data class Sum(val count: Int, val i: Int, val j: Int)
+    val sums = ArrayList<Sum>()
+    for (i in 0..rows - cells) for (j in 0..cols - cells) {
+        var n = 0
+        for (di in 0 until cells) for (dj in 0 until cells) n += grid[i + di][j + dj]
+        sums.add(Sum(n, i, j))
+    }
+    sums.sortWith(compareBy({ -it.count }, { it.i }, { it.j }))
+    val spots = ArrayList<P>()
+    for (s in sums) {
+        if (s.count < minCount) break
+        val x = s.j * COLOR_CELL + cells * COLOR_CELL / 2; val y = y0 + s.i * COLOR_CELL + cells * COLOR_CELL / 2
+        if (spots.all { kotlin.math.abs(x - it.x) > minGap || kotlin.math.abs(y - it.y) > minGap }) spots.add(P(x, y))
+    }
+    return spots
+}
+
 interface Ocr {
     /** OCR the frame, or only the region. Coordinates are always full-frame. */
     fun read(img: Frame, region: Region? = null): List<Text>

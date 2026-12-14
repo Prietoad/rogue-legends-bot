@@ -483,3 +483,86 @@ def test_go_to_lobby_leaves_result_screens(ocr, name, tap):
     img, texts = load(ocr, name)
     found = Navigator._end_button(img, texts)
     assert (found is None) if tap is None else (abs(found[0] - tap[0]) < 20 and abs(found[1] - tap[1]) < 20)
+
+
+# --- guild voyages (seen 2026-12-14) ------------------------------------------------------------
+
+def test_guild_map_harbour_label(ocr):
+    from roguebot.mode_screens import voyages_label
+    _, texts = load(ocr, "guild_map_voyages.png")
+    harbour = voyages_label(texts)
+    assert harbour.text == "Viajes" and abs(harbour.center[0] - 597) < 30 and abs(harbour.center[1] - 2185) < 30
+
+
+@pytest.mark.parametrize("name", ["guild_map.png", "guild_map_garbled.png", "en_guild.png"])
+def test_guild_map_before_the_voyages_has_no_harbour(ocr, name):
+    from roguebot.mode_screens import voyages_label
+    _, texts = load(ocr, name)
+    assert voyages_label(texts) is None
+
+
+def test_voyages_screen_with_a_ship_back(ocr):
+    from roguebot.mode_screens import parse_plunder, parse_voyages
+    _, texts = load(ocr, "voyage_collect.png")
+    screen = parse_voyages(texts)
+    assert screen.voyages_left == 0 and screen.collect.text == "Recolectar"
+    assert screen.plunder_tab.center[1] > 2400 and parse_plunder(texts) is None
+
+
+def test_voyages_screen_with_nothing_to_collect(ocr):
+    from roguebot.mode_screens import parse_voyages
+    _, texts = load(ocr, "voyage_none_left.png")
+    screen = parse_voyages(texts)
+    assert screen.voyages_left == 0 and screen.collect is None and screen.plunder_tab is not None
+
+
+def test_plunder_screen_before_a_ship_is_tapped(ocr):
+    from roguebot.mode_screens import parse_plunder, parse_voyages, ship_spots
+    img, texts = load(ocr, "plunder_ships.png")
+    screen = parse_plunder(texts)
+    assert screen.attempts == 0 and screen.ship is None and screen.free_refresh.text == "Recarga Gratis"
+    assert parse_voyages(texts) is None
+    spots = ship_spots(img)
+    assert len(spots) == 8  # every ship, one spot each
+    for x, y in [(300, 710), (720, 710), (1135, 710), (520, 920), (920, 920), (300, 1120), (720, 1120), (1135, 1120)]:
+        assert any(abs(x - sx) < 60 and abs(y - sy) < 120 for sx, sy in spots), (x, y)
+
+
+@pytest.mark.parametrize("name, tier, power", [("plunder_ship_epic.png", "epico", 24_900_000),
+                                               ("plunder_ship_superior.png", "superior", 26_300_000),
+                                               ("plunder_ship_rare.png", "raro", 231_800_000),
+                                               ("plunder_ship_common.png", "comun", 2_700_000)])
+def test_rival_ship_panel(ocr, name, tier, power):
+    from roguebot.mode_screens import parse_plunder
+    img, texts = load(ocr, name)
+    ship = parse_plunder(texts, img, ocr).ship
+    assert labels.SHIP_TIERS[ship.tier].variants[0] == tier and ship.power == power
+    assert not ship.plundered and ship.button.text == "Saqueo" and ship.button.center[1] < 2300  # not the tab
+    assert ship.name.startswith("barco de ")
+
+
+def test_rival_ships_are_told_apart_by_tier_and_power(ocr):
+    from roguebot.mode_screens import parse_plunder
+    epic, common = (parse_plunder(load(ocr, n)[1]).ship for n in ("plunder_ship_epic.png", "plunder_ship_common.png"))
+    assert epic.id != common.id and epic.id == parse_plunder(load(ocr, "plunder_ship_epic.png")[1]).ship.id
+
+
+def test_pick_ship_best_tier_weaker_than_us():
+    from roguebot.mode_screens import Ship, pick_ship
+    def ship(tier, power, plundered=False):
+        return Ship("barco de x", tier, power, plundered, None)
+    ships = [ship(3, 14_400_000), ship(3, 231_800_000), ship(2, 24_900_000), ship(4, 26_300_000), ship(5, 2_700_000)]
+    assert pick_ship(262_900_000, ships) == 2                # the epic one
+    assert pick_ship(20_000_000, ships) == 0                 # epic too strong: the weakest rare
+    assert pick_ship(2_000_000, ships) is None               # all stronger
+    assert pick_ship(262_900_000, [ship(2, 1, plundered=True), ship(5, 1)]) == 1  # plundered 2/2: skipped
+    assert pick_ship(262_900_000, [ship(None, 1), ship(4, None), ship(5, 1)]) == 2  # unread tier/power: skipped
+    assert pick_ship(24_900_000, [ship(2, 24_900_000)]) is None  # equal power is not weaker
+
+
+@pytest.mark.parametrize("name, power", [("lobby_normal.png", 496_600), ("lobby_heliora_normal.png", 28_800_000),
+                                         ("en_lobby_normal.png", 522_500)])
+def test_own_power_in_the_lobby(ocr, name, power):
+    from roguebot.mode_screens import parse_own_power
+    _, texts = load(ocr, name)
+    assert parse_own_power(texts) == power

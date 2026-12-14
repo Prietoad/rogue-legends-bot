@@ -21,6 +21,8 @@ open class NavigationError(msg: String) : RuntimeException(msg)
 open class LevelUnavailable(msg: String) : NavigationError(msg)
 class StarsUnavailable(msg: String) : LevelUnavailable(msg)
 class EliteUnavailable(msg: String) : LevelUnavailable(msg)
+/** No Portal del Caos on this account (no World Map, not on it, or locked). */
+class ChaosUnavailable(msg: String) : LevelUnavailable(msg)
 
 /** Errors shown to the user by key (translated in the app), like emulator.EmulatorError. */
 class BotError(val key: String, val args: Map<String, Any> = emptyMap()) : RuntimeException(key)
@@ -399,7 +401,7 @@ open class Navigator(
         device.swipe(P(Config.SCROLL_X, startY), P(Config.SCROLL_X, startY - delta), duration = Config.SCROLL_DURATION)
     }
 
-    fun pressStart(button0: Text, mode: Mode) {
+    open fun pressStart(button0: Text, mode: Mode) {
         var button = button0
         if (mode == Mode.ELITE) {
             tapText(button)  // opens the "Modo Élite" dialog; nothing is spent yet
@@ -453,6 +455,75 @@ open class Navigator(
             img = c.first; texts = c.second
         }
         fail("Could not set elite cost to $target", img)
+    }
+
+    // --- Portal del Caos ---
+
+    /** Open its node map and start the node that glows (a fork glows on each path: the lowest "Intensidad"
+     *  is played, so runs go further). false, with nothing started, when its own energy can't pay the node. */
+    fun startChaos(): Boolean {
+        var (img, texts) = openChaos()
+        val energy = Screens.chaosEnergy(texts)
+        val nodes = Screens.chaosNodes(img)
+        if (nodes.isEmpty()) fail("No playable node on the Portal del Caos map", img)
+        val cards = ArrayList<Pair<Screens.ChaosCard, P>>()
+        for (node in nodes) {
+            device.tap(node)
+            val c = captureChange { Screens.parseChaosCard(it) != null }
+            img = c.first
+            val card = Screens.parseChaosCard(c.second) ?: fail("A Portal del Caos node did not open its card", img)
+            if (card.start != null) cards.add(card to node)
+            if (nodes.size > 1) closeChaosCard(img)  // read every card of a fork first
+        }
+        if (cards.isEmpty()) fail("No Portal del Caos node can be started", img)
+        val (card, node) = cards.minBy { it.first.intensity }
+        if (nodes.size > 1) {
+            device.tap(node)
+            captureChange { Screens.parseChaosCard(it) != null }
+        }
+        if (energy == null || card.cost == null || energy < card.cost) {
+            Log.info("Portal del Caos: energy $energy, a node costs ${card.cost}: nothing to play")
+            closeChaosCard(capture().first)
+            return false
+        }
+        Log.info("Portal del Caos: starting a node (intensity ${L.CHAOS_INTENSITIES[card.intensity].variants[0]}, energy $energy, cost ${card.cost})")
+        pressStart(card.start!!, Mode.NORMAL)
+        return true
+    }
+
+    /** The Portal del Caos's own energy (its map is opened to read it). */
+    fun chaosEnergy(): Int? = Screens.chaosEnergy(openChaos().second)
+
+    /** The node map: lobby → World Map → the portal. Reward popups on the way are claimed. Throws
+     *  ChaosUnavailable when the account has no way in. */
+    private fun openChaos(): Pair<Frame, List<Text>> {
+        var c = capture()
+        if (Screens.chaosMap(c.second)) return c
+        var lobby = goToLobby()
+        if (lobby.mapButton == null) lobby = lobbyUntil { it.mapButton != null }
+        val button = lobby.mapButton ?: fail("There is no World Map on this account", capture().first, ::ChaosUnavailable)
+        tapText(button)
+        c = captureChange { Screens.parseWorldMap(it) != null }
+        val portal = Screens.parseWorldMap(c.second)?.get(Config.CHAOS)
+            ?: fail("The Portal del Caos is not on the World Map", c.first, ::ChaosUnavailable)
+        tapText(portal)
+        val deadline = clock.now() + Config.CHANGE_TIMEOUT + LEVEL_LOAD_TIMEOUT
+        while (clock.now() < deadline) {
+            c = capture()
+            if (Screens.chaosMap(c.second)) return c
+            val away = find(c.second, L.TAP_TO_CLAIM) ?: Screens.popupClose(c.second)
+            val close = if (Screens.parseChaosCard(c.second) != null) Screens.closeButton(c.first) else null  // a card left open
+            if (away != null) tapText(away) else if (close != null) device.tap(close)
+            clock.sleep(Config.POLL_INTERVAL)
+        }
+        if (Screens.parseWorldMap(c.second) != null) fail("The Portal del Caos is locked", c.first, ::ChaosUnavailable)
+        fail("The Portal del Caos map did not open", c.first)
+    }
+
+    private fun closeChaosCard(img: Frame) {
+        val close = Screens.closeButton(img) ?: fail("The Portal del Caos node card has no ✕", img)
+        device.tap(close)
+        captureChange { Screens.chaosMap(it) }
     }
 
     // --- helpers ---

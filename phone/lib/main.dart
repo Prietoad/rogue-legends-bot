@@ -9,9 +9,10 @@ import 'i18n.dart';
 
 /// The phone version of the desktop bot's window (roguebot/ui.py): options, Start/Stop, status and log.
 /// The bot itself runs in Kotlin (android/bot, android/app): see Engine.kt.
-const version = '0.9.1';
+const version = '0.10.0';
 const damageTypes = ['ice', 'lightning', 'fire', 'shuriken', 'venom', 'bleed'];
 const worlds = ['everdale', 'heliora'];  // like config.WORLDS on the desktop
+const chaos = 'chaos';  // the Portal del Caos: its own node map, no mode or level to pick (config.CHAOS)
 const engine = MethodChannel('roguebot/engine');
 const events = EventChannel('roguebot/events');
 
@@ -48,7 +49,7 @@ class Options {
     mode = pick<String>('mode', ['normal', 'elite', 'alternate'].contains) ?? mode;
     source = pick<String>('source', ['latest', 'beaten', 'pending', 'stars'].contains) ?? source;
     nature = pick<String>('nature', ['physical', 'magic'].contains) ?? nature;
-    world = pick<String>('world', ['', ...worlds].contains) ?? world;
+    world = pick<String>('world', ['', ...worlds, chaos].contains) ?? world;
     level = pick<String>('level', (v) => int.tryParse(v) != null) ?? level;
     supportEvery = pick<String>('support_every', (v) => int.tryParse(v) != null) ?? supportEvery;
     full = pick<bool>('full', (_) => true) ?? full;
@@ -267,20 +268,25 @@ class _BotPageState extends State<BotPage> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(height: 8),
-          Text(t('mode'), style: Theme.of(context).textTheme.titleSmall),
-          radios([('normal', 'normal'), ('elite', 'elite'), ('alternate', 'alternate')], o.mode, (v) => o.mode = v),
+          if (o.world != chaos) ...[
+            Text(t('mode'), style: Theme.of(context).textTheme.titleSmall),
+            radios([('normal', 'normal'), ('elite', 'elite'), ('alternate', 'alternate')], o.mode, (v) => o.mode = v),
+          ],
           Text(t('world'), style: Theme.of(context).textTheme.titleSmall),
           DropdownButton<String>(
             value: o.world,
             items: [
               DropdownMenuItem(value: '', child: Text(t('world_current'))),
               for (final w in worlds) DropdownMenuItem(value: w, child: Text(w[0].toUpperCase() + w.substring(1))),
+              DropdownMenuItem(value: chaos, child: Text(t('world_chaos'))),
             ],
             onChanged: editable ? (v) => _set(() => o.world = v ?? '') : null,
           ),
-          Text(t('level'), style: Theme.of(context).textTheme.titleSmall),
-          radios([('latest', 'latest'), ('beaten', 'beaten'), ('pending', 'pending'), ('stars', 'stars')], o.source, (v) => o.source = v),
-          if (o.source == 'stars')
+          if (o.world != chaos) ...[
+            Text(t('level'), style: Theme.of(context).textTheme.titleSmall),
+            radios([('latest', 'latest'), ('beaten', 'beaten'), ('pending', 'pending'), ('stars', 'stars')], o.source, (v) => o.source = v),
+          ],
+          if (o.source == 'stars' && o.world != chaos)
             SizedBox(
               width: 120,
               child: TextFormField(

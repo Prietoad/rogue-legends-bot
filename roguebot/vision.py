@@ -85,6 +85,34 @@ def match_template(img: np.ndarray, template: np.ndarray, threshold: float) -> t
     return center if best >= threshold else None
 
 
+COLOR_CELL = 40  # color_spots: px per grid cell; every 2nd pixel of each row and column is counted
+
+
+def color_spots(img: np.ndarray, y_range: tuple[int, int], hsv_range: tuple[tuple, tuple], cells: int,
+                min_count: int, min_gap: int) -> list[tuple[int, int]]:
+    """Centers of the squares of `cells` x `cells` grid cells holding the most pixels in the HSV range
+    (OpenCV's 8-bit HSV), best first, each holding at least `min_count` of the counted pixels and more
+    than `min_gap` px away (x or y) from a better one. For unlabeled things found by colour (ships, a
+    glowing map node). Plain loops over a coarse grid, so the phone port gives the same results."""
+    y0, y1 = y_range
+    lo, hi = hsv_range
+    mask = (cv2.inRange(cv2.cvtColor(img[y0:y1], cv2.COLOR_BGR2HSV), lo, hi) > 0)[::2, ::2]
+    c = COLOR_CELL // 2
+    rows, cols = mask.shape[0] // c, mask.shape[1] // c
+    grid = mask[:rows * c, :cols * c].reshape(rows, c, cols, c).sum(axis=(1, 3))
+    sums = [(int(grid[i:i + cells, j:j + cells].sum()), i, j)
+            for i in range(rows - cells + 1) for j in range(cols - cells + 1)]
+    sums.sort(key=lambda s: (-s[0], s[1], s[2]))
+    spots: list[tuple[int, int]] = []
+    for count, i, j in sums:
+        if count < min_count:
+            break
+        x, y = j * COLOR_CELL + cells * COLOR_CELL // 2, y0 + i * COLOR_CELL + cells * COLOR_CELL // 2
+        if all(abs(x - sx) > min_gap or abs(y - sy) > min_gap for sx, sy in spots):
+            spots.append((x, y))
+    return spots
+
+
 def _without_spinning(build_options):
     """onnxruntime's worker threads spin (busy-wait) between operators and for a while after each run: with
     every core that was ~3.7 s of CPU per 0.47 s OCR plus ~0.2 s while the bot waits. Without it, half the CPU

@@ -1,5 +1,8 @@
 # Changelog (phone app)
 
+## 0.10.0 (2026-12-14)
+- Same changes as the desktop bot 1.15.0: new world choice "Portal del Caos", the guild voyages part (collect ships, plunder weaker rival ships), and the patrol reward claimed again when its counter can't be read. Not tried on a phone yet.
+
 ## 0.9.1 (2026-12-11)
 - Same fixes as the desktop bot 1.14.1: the renamed "Torre Carmesí" tower is recognized again, and the daily loyalty free revive is taken on death. Not tried on a phone yet.
 ## 0.9.0 (2026-11-17)

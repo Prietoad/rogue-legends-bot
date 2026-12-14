@@ -106,6 +106,21 @@ class ParityTest {
                 obj("cards" to JSONArray(it.cards.map(::p)), "chosen" to it.chosen, "needed" to it.needed, "learn" to text(it.learn))
             },
             "parse_fight_result" to nul(ModeScreens.parseFightResult(texts)) { obj("victory" to it.victory, "button" to text(it.button), "next_floor" to text(it.nextFloor)) },
+            "voyages_label" to text(ModeScreens.voyagesLabel(texts)),
+            "parse_voyages" to nul(ModeScreens.parseVoyages(texts)) {
+                obj("voyages_left" to it.voyagesLeft, "collect" to text(it.collect), "plunder_tab" to text(it.plunderTab))
+            },
+            "parse_plunder" to nul(ModeScreens.parsePlunder(texts, img, ocr)) {
+                obj("attempts" to it.attempts, "ship" to nul(it.ship) { s ->
+                    obj("name" to s.name, "tier" to s.tier, "power" to s.power, "plundered" to s.plundered, "button" to text(s.button))
+                }, "free_refresh" to text(it.freeRefresh))
+            },
+            "ship_spots" to (if (ModeScreens.parsePlunder(texts) != null) JSONArray(ModeScreens.shipSpots(img).map(::p)) else JSONObject.NULL),
+            "parse_own_power" to ((if (Screens.parseLobby(texts) != null) ModeScreens.parseOwnPower(texts) else null) ?: JSONObject.NULL),
+            "chaos_map" to Screens.chaosMap(texts),
+            "chaos_energy" to (Screens.chaosEnergy(texts) ?: JSONObject.NULL),
+            "chaos_nodes" to (if (Screens.chaosMap(texts)) JSONArray(Screens.chaosNodes(img).map(::p)) else JSONObject.NULL),
+            "parse_chaos_card" to nul(Screens.parseChaosCard(texts)) { obj("intensity" to it.intensity, "start" to text(it.start), "cost" to it.cost) },
         )
         for ((name, label) in listOf("ARENA" to L.ARENA, "DOJO" to L.DOJO, "TOWER" to L.TOWER, "DIVE" to L.DIVE, "MINES" to L.MINES, "PETS" to L.PETS)) {
             val entry = ModeScreens.modeEntry(texts, label)

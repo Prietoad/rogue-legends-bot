@@ -14,7 +14,8 @@ from typing import Callable
 from roguebot import config, settings
 from roguebot.device import Device, Stopped
 from roguebot.emulator import PERMANENT_ERRORS, Emulator, EmulatorError
-from roguebot.navigation import EliteUnavailable, LevelUnavailable, StarsUnavailable, NavigationError, Navigator
+from roguebot.navigation import (ChaosUnavailable, EliteUnavailable, LevelUnavailable, StarsUnavailable, NavigationError,
+                                 Navigator)
 from roguebot.play import Player, PlayError
 from roguebot.report import Report
 from roguebot.request import RunRequest
@@ -30,6 +31,9 @@ PATROL_FAILS_TO_BACK_OFF = 2  # after-level patrol failures in a row before tryi
 
 def _start_level(nav: Navigator, request: RunRequest) -> int | None:
     """Start the requested level; returns its number when known."""
+    if request.chaos:
+        nav.start_chaos()
+        return None
     if request.pending_stars:
         played = nav.start_pending_stars(request.mode)
         if played is not None:
@@ -87,14 +91,16 @@ def _claim_patrol(routine: Routine, state: dict) -> None:
         routine.nav.go_to_lobby()
 
 
-def _wait_for_energy(nav: Navigator, device: Device) -> None:
-    """Loop mode: idle in the lobby until a run is affordable again (energy refills over time)."""
+def _wait_for_energy(nav: Navigator, device: Device, chaos: bool = False) -> None:
+    """Loop mode: idle in the lobby until a run is affordable again (energy refills over time). The
+    Portal del Caos has its own energy, read on its map."""
+    need = config.CHAOS_MIN_ENERGY if chaos else config.MIN_RUN_ENERGY
     while True:
         try:
-            energy = nav.go_to_lobby().energy or 0
-            if energy >= config.MIN_RUN_ENERGY:
+            energy = (nav.chaos_energy() if chaos else nav.go_to_lobby().energy) or 0
+            if energy >= need:
                 return
-            log.info("Waiting for energy (%d/%d)", energy, config.MIN_RUN_ENERGY)
+            log.info("Waiting for %senergy (%d/%d)", "Portal del Caos " if chaos else "", energy, need)
         except NavigationError as e:  # e.g. a screen that settles later: check again next time
             log.error("Waiting for energy: %s", e)
         device.wait(config.ENERGY_WAIT_POLL)
@@ -116,7 +122,7 @@ def make_runner(dry_run: bool, stop: threading.Event | None = None) -> Callable[
         device = Device(serial, stop=stop, adb=adb)
         ocr = ocr or Ocr()
         catalog = catalog or Catalog()
-        nav = Navigator(device, ocr, dry_run=dry_run, ads=request.ads, world=request.world)
+        nav = Navigator(device, ocr, dry_run=dry_run, ads=request.ads, world=None if request.chaos else request.world)
         play_level = lambda: Player(device, ocr, request.build, catalog, request.ads).play_level()
 
         def resume_level():  # an interrupted run (its energy is spent): play it out; progress for run()
@@ -147,6 +153,18 @@ def make_runner(dry_run: bool, stop: threading.Event | None = None) -> Callable[
                 if not request.repeat and results:  # a retry after an error must not replay the one level
                     return Report(results)
                 _claim_patrol(Routine(device, ocr, nav, request.ads), state)  # first: its quick patrols spend energy
+                if request.chaos:  # its own node map and energy
+                    try:
+                        if not nav.start_chaos():
+                            break
+                    except ChaosUnavailable as e:
+                        log.warning("%s: playing the levels of the current world instead", e)
+                        request = state["request"] = replace(request, world=None)
+                        continue
+                    results.append(Player(device, ocr, request.build, catalog, request.ads).play_level())
+                    nav.go_to_lobby()
+                    log.info("Portal del Caos node finished: %s (run %d)", results[-1].value, len(results))
+                    continue
                 if request.repeat and _energy(nav) < config.MIN_RUN_ENERGY:
                     if nav.claim_free_energy() < config.MIN_RUN_ENERGY:
                         break
@@ -175,7 +193,7 @@ def make_runner(dry_run: bool, stop: threading.Event | None = None) -> Callable[
             if not request.loop:
                 break
             log.info("Cycle %d finished (%d runs so far), waiting for energy", cycle, len(results))
-            _wait_for_energy(nav, device)
+            _wait_for_energy(nav, device, request.chaos)
             state.update(routine_done=False, parts=[], part_tries={})
         if not results and not request.full:
             raise NoEnergyError("Not enough energy to start a run, and no free energy to claim")

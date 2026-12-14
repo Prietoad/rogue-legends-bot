@@ -48,12 +48,48 @@ object Screens {
         return Lobby(mode, title, start, stars, parseEnergy(texts), hasElite, find(texts, L.WORLD_MAP_BUTTON))
     }
 
-    /** The "Mapa Mundial" screen: each known world's name label (tapping it enters that world), or null. */
+    /** The "Mapa Mundial" screen: each known world's name label (tapping it enters that world), the Portal del
+     *  Caos's under Config.CHAOS, or null. */
     fun parseWorldMap(texts: List<Text>): Map<String, Text>? {
         if (find(texts, L.WORLD_MAP_TITLE) == null || find(texts, L.PATROL) != null) return null
         val worlds = LinkedHashMap<String, Text>()
         for (w in Config.WORLDS) texts.firstOrNull { matches(it, w, exact = true) }?.let { worlds[w] = it }
+        find(texts, L.CHAOS_PORTAL, exact = true)?.let { worlds[Config.CHAOS] = it }
         return worlds
+    }
+
+    // --- Portal del Caos ---
+
+    /** The Portal del Caos node map ("Reino del Caos"), with no node card open. */
+    fun chaosMap(texts: List<Text>): Boolean = find(texts, L.CHAOS_TITLE) != null && find(texts, L.CHAOS_INTENSITY) == null
+
+    /** The portal's own energy, top-right "35/30" (it can be above the max). */
+    fun chaosEnergy(texts: List<Text>): Int? = texts.firstNotNullOfOrNull { t ->
+        val m = ENERGY_RE.find(t.norm)
+        if (m != null && t.center.y < Config.TOP_BAR_MAX_Y && t.center.x in Config.CHAOS_ENERGY_X) m.groupValues[1].toInt() else null
+    }
+
+    /** The nodes that can be played next: they glow blue. Only on the map with no card open. */
+    fun chaosNodes(img: Frame): List<P> = colorSpots(img, Config.CHAOS_MAP_Y, Config.CHAOS_GLOW_HSV,
+        Config.CHAOS_GLOW_CELLS, Config.CHAOS_GLOW_MIN, Config.CHAOS_NODE_GAP)
+
+    /** A node's card. intensity: index in L.CHAOS_INTENSITIES (0 = Normal, easiest); start null: not reachable yet. */
+    data class ChaosCard(val intensity: Int, val start: Text?, val cost: Int?)
+
+    fun parseChaosCard(texts: List<Text>): ChaosCard? {
+        val label = find(texts, L.CHAOS_INTENSITY) ?: return null
+        if (find(texts, L.CHAOS_TITLE) == null) return null
+        // "Intensidad: Muy" + "Caótico" on the next line
+        val words = texts.filter { it === label || (it.center.y - label.center.y in 1 until 70 && kotlin.math.abs(it.center.x - label.center.x) < 250) }
+            .joinToString(" ") { it.norm }
+        val intensity = L.CHAOS_INTENSITIES.indices.filter { i -> L.CHAOS_INTENSITIES[i].variants.any { it in words } }.maxOrNull() ?: 0
+        val start = find(texts, L.START_NORMAL, exact = true)
+        val (lo, hi) = Config.CHAOS_COST_ABOVE_START
+        val cost = if (start == null) null else texts.firstOrNull {
+            it.norm.isDigits() && start.center.y - it.center.y > lo && start.center.y - it.center.y < hi &&
+                kotlin.math.abs(it.center.x - start.center.x) < 150
+        }?.norm?.toInt()
+        return ChaosCard(intensity, start, cost)
     }
 
     fun isStarList(texts: List<Text>): Boolean =

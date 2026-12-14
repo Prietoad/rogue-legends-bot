@@ -3,6 +3,7 @@ package com.diego.roguebot_phone.bot
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -46,6 +47,7 @@ class RoutineTest {
             override fun raid() = Parts.SKIPPED
             override fun vip() = Parts.DONE
             override fun donate() = Parts.DONE
+            override fun voyage() = Parts.DONE
             override fun patrol() = Parts.DONE
             override fun daily() = Parts.DONE
             override fun mail() = Parts.DONE
@@ -55,9 +57,9 @@ class RoutineTest {
         val results = r.runParts()
         assertEquals(listOf("vip" to "done", "daily" to "done", "mail" to "done", "patrol" to "done", "arena" to "failed",
             "dojo" to "done", "tower" to "done", "dive" to "done", "mines" to "done", "pets" to "done", "raid" to "skipped",
-            "donate" to "done"), results)
+            "donate" to "done", "voyage" to "done"), results)
         assertEquals(listOf("ok"), ran)
-        assertEquals(7, n.lobbyVisits)  // stays in the modes tab between modes
+        assertEquals(8, n.lobbyVisits)  // stays in the modes tab between modes
     }
 
     private fun skillScreen(chosen: Int, needed: Int, rarities: List<String>): List<Text> =
@@ -276,6 +278,16 @@ class RoutineTest {
     }
 
     @Test
+    fun patrolRewardWithAnUnreadableCounterIsClaimed() {
+        L.setLanguage("es")
+        val capped = listOf(t("Tiempo de patrulla:", 560, 1025, 860, 1070)) + PATROL.drop(1)
+        val r = Routine(device, FakeOcr(), nav(Script(listOf(s(ES_LOBBY), s(capped), s(CLAIM_ES), s(PATROL), quick(0, 0)))), clock = clock)
+        assertEquals(Parts.DONE, r.patrol())
+        assertEquals(listOf(P(720, 1922), P(945, 1775), P(720, 2320)), device.taps.take(3))
+        assertEquals(Config.PATROL_CLAIM_AFTER.toDouble(), r.patrolWait!!, 0.0)
+    }
+
+    @Test
     fun withoutAdsQuickPatrolVideosAreSkipped() {
         L.setLanguage("es")
         val early = listOf(t("Tiempo de patrulla: 1:00:00", 560, 1025, 960, 1070)) + PATROL.drop(1)
@@ -294,6 +306,7 @@ class RoutineTest {
             override fun raid() = Parts.DONE
             override fun vip() = Parts.DONE
             override fun donate() = Parts.DONE
+            override fun voyage() = Parts.DONE
             override fun patrol() = Parts.DONE
             override fun daily() = Parts.DONE
             override fun mail() = Parts.DONE
@@ -397,6 +410,7 @@ class RoutineTest {
         override fun raid() = done("raid")
         override fun vip() = done("vip")
         override fun donate() = done("donate")
+        override fun voyage() = done("voyage")
         override fun patrol() = done("patrol")
         override fun daily() = done("daily")
         override fun mail() = done("mail")
@@ -417,7 +431,7 @@ class RoutineTest {
         broken = false
         r.calls.clear()
         val results = r.runParts(progress)
-        assertEquals(listOf("tower", "dive", "mines", "pets", "raid", "donate"), r.calls)  // the patrol ran before the modes
+        assertEquals(listOf("tower", "dive", "mines", "pets", "raid", "donate", "voyage"), r.calls)  // the patrol ran before the modes
         assertEquals(Parts.ALL, results.map { it.first })
     }
 
@@ -537,6 +551,87 @@ class RoutineTest {
         val r = make(ES_LOBBY, ES_MENU, MAIL, CLAIM_ES, MAIL)
         assertEquals(Parts.DONE, r.mail())
         assertEquals(listOf(Config.MENU_BUTTON, P(398, 473), P(942, 1847), P(720, 2320)), device.taps)
+    }
+
+    // --- guild voyages ---
+
+    private val voyageLobby = GUILD_LOBBY + t("262,9m", 221, 109, 396, 167)
+    private val guildMapHarbour = GUILD_MAP + t("Viajes", 514, 2147, 680, 2224)
+    private val voyages = listOf(t("Viajes", 113, 69, 307, 149), t("Viajes restantes hoy: 0/3", 965, 203, 1398, 251),
+        t("Saqueo", 898, 2470, 1091, 2534))
+    private val voyagesCollect = voyages + t("Recolectar", 840, 2157, 1150, 2229)
+    private val hull by lazy { Canvas().fill(660, 670, 780, 790, 150, 90, 40).frame }  // a ship's wooden hull on the sea
+
+    private fun plunder(attempts: Int, ship: List<Text> = emptyList()) = listOf(t("Barcos Rivales", 120, 76, 542, 136),
+        t("Intentos restantes hoy: $attempts/2", 929, 210, 1397, 256), t("Recarga Gratis", 1108, 1468, 1404, 1526),
+        t("Saqueo", 897, 2470, 1094, 2536)) + ship
+
+    private fun ship(name: String, tier: String, power: String, done: Int = 0) = listOf(
+        t("Barco de $name - llega en 5m 7s", 831, 1605, 1383, 1658), t("Saqueado $done/2", 990, 1748, 1267, 1796),
+        t(tier, 1072, 1820, 1195, 1887), t(power, 331, 1874, 450, 1920), t("Saqueo", 619, 2138, 817, 2207))
+
+    private inner class VoyageRoutine(screens: List<List<Text>>) : Routine(device, FakeOcr(),
+        nav(Script(screens.map { (if (find(it, L.PLUNDER_TITLE) != null) hull else Script.BLANK) to it })), clock = clock) {
+        val pressed = ArrayList<P>()
+        var fights = 0
+        override fun press(button: Text, left: ((List<Text>) -> Boolean)?) { pressed.add(button.center) }
+        override fun fight(nextFloor: Boolean): ModeScreens.FightResult = ModeScreens.FightResult(false, t("OK", 0, 0, 1, 1)).also { fights++ }
+    }
+
+    private fun voyageRoutine(vararg screens: List<Text>): VoyageRoutine {
+        L.setLanguage("es")
+        return VoyageRoutine(screens.toList())
+    }
+
+    @Test
+    fun voyagesCollectThenPlunderTheBestWeakerShip() {
+        val common = ship("a", "Común", "2,7m"); val epic = ship("biff", "Épico", "24,9m"); val strong = ship("z", "Épico", "300m")
+        val r = voyageRoutine(voyageLobby, guildMapHarbour, voyagesCollect, CLAIM_ES, CLAIM_ES, voyages,
+            plunder(1), plunder(1),                          // plunder tab, then the ships' frame
+            plunder(1, common),                              // the tapped ship
+            plunder(1, epic), plunder(1, epic),              // › (change, then read)
+            plunder(1, strong), plunder(1, strong),
+            plunder(1, common), plunder(1, common),          // back to the first: all read
+            plunder(1, common),                              // select: ›
+            plunder(1, epic), plunder(1, epic),              // the epic one shows
+            plunder(0))
+        assertEquals(Parts.DONE, r.voyage())
+        assertEquals(listOf(Config.GUILD_BUTTON, P(597, 2185), P(995, 2193), P(720, 2320), P(994, 2502),
+            ModeScreens.shipSpots(hull)[0]) + List(4) { Config.PLUNDER_NEXT }, device.taps)
+        assertEquals(listOf(P(718, 2172)), r.pressed)  // the epic one weaker than us (262,9m), not the stronger epic
+        assertEquals(1, r.fights)
+    }
+
+    @Test
+    fun plunderWithoutAWeakerShipUsesTheFreeRefreshOnce() {
+        val r = voyageRoutine(voyageLobby, guildMapHarbour, voyages, plunder(1), plunder(1), plunder(1, ship("z", "Épico", "300m")))
+        assertEquals(Parts.DONE, r.voyage())
+        assertEquals(1, device.taps.count { it == P(1256, 1497) })  // "Recarga Gratis" once
+        assertEquals(emptyList<P>(), r.pressed)
+    }
+
+    @Test
+    fun plunderWithNoAttemptsLeftReadsNoShip() {
+        val r = voyageRoutine(voyageLobby, guildMapHarbour, voyages, plunder(0))
+        assertEquals(Parts.DONE, r.voyage())
+        assertEquals(listOf(Config.GUILD_BUTTON, P(597, 2185), P(994, 2502)), device.taps)
+    }
+
+    @Test
+    fun voyagesSkippedOutsideAGuildOrWithoutTheHarbour() {
+        assertEquals(Parts.SKIPPED, voyageRoutine(ES_LOBBY).voyage())
+        assertEquals(emptyList<P>(), device.taps)
+        assertEquals(Parts.SKIPPED, voyageRoutine(voyageLobby, GUILD_MAP).voyage())  // a guild map from before the update
+        assertEquals(listOf(Config.GUILD_BUTTON), device.taps)
+    }
+
+    @Test
+    fun shipPickAndOwnPower() {
+        fun s(tier: Int?, power: Long?, done: Boolean = false) = ModeScreens.Ship("x", tier, power, done, null)
+        val own = 100L
+        assertEquals(2, ModeScreens.pickShip(own, listOf(s(5, 10), s(3, 90), s(3, 50), s(1, 200))))  // best tier, weakest of it
+        assertNull(ModeScreens.pickShip(own, listOf(s(1, 200), s(2, 50, done = true), s(null, 10), s(3, null))))
+        assertEquals(262_900_000L, ModeScreens.parseOwnPower(listOf(t("262,9m", 221, 109, 396, 167))))
     }
 
     companion object {

@@ -22,6 +22,7 @@ ICON = Path(__file__).parent / "assets" / "icon.png"
 CHANGELOG = Path(__file__).parent.parent / "CHANGELOG.md"  # the exe bundles it at its root
 ICON_HEADER_SHRINK = 3  # 192 px icon -> 64 px in the header
 LOG_VIEW_LINES = 2000   # lines kept in the window's log
+WORLD_CHOICES = ("", *config.WORLDS, config.CHAOS)  # world picker: "" = the one the game is in
 
 
 class _QueueHandler(logging.Handler):
@@ -110,19 +111,20 @@ class App:
         world = ttk.Frame(modes)  # same row as the mode choices
         world.pack(side="left", padx=(8, 0))
         self._text(ttk.Label(world), "world").pack(side="left", padx=(0, 6))
-        self.world = tk.StringVar(value="")  # "" = the world the game is in; else one of config.WORLDS
-        self.world_picker = ttk.Combobox(world, state="readonly", width=12)
+        self.world = tk.StringVar(value="")  # "" = the world the game is in; else one of WORLD_CHOICES
+        self.world_picker = ttk.Combobox(world, state="readonly", width=14)
         self.world_picker.pack(side="left")
-        self.world_picker.bind("<<ComboboxSelected>>",
-                               lambda _: self.world.set(("", *config.WORLDS)[self.world_picker.current()]))
+        self.world_picker.bind("<<ComboboxSelected>>", lambda _: self._pick_world(WORLD_CHOICES[self.world_picker.current()]))
 
         self.source = tk.StringVar(value=LATEST)
         self._text(ttk.Label(frame), "level").grid(row=3, column=0, sticky="w")
         sources = ttk.Frame(frame)
         sources.grid(row=3, column=1, columnspan=3, sticky="w")
+        self.source_buttons = []
         for value, key in ((LATEST, "latest"), (BEATEN, "beaten"), (PENDING, "pending"), (STARS, "stars")):
-            self._text(ttk.Radiobutton(sources, variable=self.source, value=value, command=self._toggle_level),
-                       key).pack(side="left", padx=(0, 8))
+            self.source_buttons.append(self._text(
+                ttk.Radiobutton(sources, variable=self.source, value=value, command=self._toggle_level), key))
+            self.source_buttons[-1].pack(side="left", padx=(0, 8))
         self.level = tk.StringVar(value="1")
         self.level_entry = ttk.Spinbox(sources, from_=1, to=999, width=5, textvariable=self.level, state="disabled")
         self.level_entry.pack(side="left")
@@ -226,7 +228,7 @@ class App:
         """Last session's choices; anything missing or invalid keeps its default."""
         for var, key, choices in ((self.mode, "mode", {ALTERNATE, *(m.value for m in Mode)}),
                                   (self.source, "source", {LATEST, BEATEN, PENDING, STARS}),
-                                  (self.world, "world", {"", *config.WORLDS}),
+                                  (self.world, "world", set(WORLD_CHOICES)),
                                   (self.nature, "nature", {PHYSICAL, MAGIC})):
             if saved.get(key) in choices:
                 var.set(saved[key])
@@ -265,8 +267,9 @@ class App:
             widget.configure(text=tr(lang, key))
         sel = self.order_list.curselection()
         self._refresh_order(sel[0] if sel else None)
-        self.world_picker.configure(values=[tr(lang, "world_current"), *(w.capitalize() for w in config.WORLDS)])
-        self.world_picker.current(("", *config.WORLDS).index(self.world.get()))
+        self.world_picker.configure(values=[tr(lang, "world_current"), *(w.capitalize() for w in config.WORLDS),
+                                            tr(lang, "world_chaos")])
+        self.world_picker.current(WORLD_CHOICES.index(self.world.get()))
         self._check_folder()
         self._show_status()
 
@@ -297,7 +300,14 @@ class App:
                                    foreground="green" if ok else "red")
 
     def _toggle_level(self) -> None:
-        self.level_entry.configure(state="normal" if self.source.get() == STARS else "disabled")
+        chaos = self.world.get() == config.CHAOS  # the Portal del Caos has no mode or level choice
+        self.level_entry.configure(state="normal" if self.source.get() == STARS and not chaos else "disabled")
+        for button in (*self.mode_buttons, *self.source_buttons):
+            button.configure(state="disabled" if chaos else "normal")
+
+    def _pick_world(self, world: str) -> None:
+        self.world.set(world)
+        self._toggle_level()
 
     def _set_status(self, key: str, color: str, **kwargs) -> None:
         self._status = (key, kwargs, color)

@@ -4,6 +4,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -96,6 +97,104 @@ class WorldsTest {
         assertEquals("heliora", buildRequest("normal", "latest", "", world = "heliora").world)
         assertNull(buildRequest("normal", "latest", "").world)
         assertNull(buildRequest("normal", "stars", "3", world = "atlantis").world)
+    }
+
+    // --- Portal del Caos ---
+
+    private val chaosMap = listOf(t("Reino del Caos Beta", 252, 59, 770, 121), t("45/30", 1280, 61, 1407, 107))
+
+    private fun chaosCard(intensity: String, start: Boolean = true): List<Text> {
+        val words = if (intensity == "normal") listOf(t("Intensidad: Normal", 541, 713, 901, 756))
+        else listOf(t("Intensidad: Muy", 590, 695, 848, 738), t("Caótico", 658, 732, 781, 774))
+        return chaosMap + words + (if (start) listOf(t("10", 721, 1967, 801, 2032), t("Inicio", 644, 2025, 792, 2089)) else emptyList())
+    }
+
+    /** The node map with glowing nodes (small blue squares: a bigger one counts as several nodes) at the given centers. */
+    private fun glow(vararg at: P): Frame = Canvas().apply { at.forEach { fill(it.x - 50, it.y - 50, it.x + 50, it.y + 50, 40, 170, 255) } }.frame
+
+    private val cardImg by lazy { Canvas().paste(template("close_x.png"), 720, 2293).frame }
+
+    private class ChaosNav(device: Device, clock: Clock, private val script: Script) : Navigator(device, FakeOcr(), clock = clock) {
+        val started = ArrayList<P>()
+        override fun capture() = script.next()
+        override fun pressStart(button0: Text, mode: Mode) { started.add(button0.center) }
+    }
+
+    private fun chaos(vararg frames: Pair<Frame, List<Text>>): Pair<ChaosNav, FakeDevice> {
+        L.setLanguage("es")
+        val device = FakeDevice()
+        return ChaosNav(device, clock, Script(frames.toList())) to device
+    }
+
+    @Test
+    fun chaosNodesAreTheGlowingSpots() {
+        val one = Screens.chaosNodes(glow(P(240, 820)))
+        assertEquals(1, one.size)
+        assertTrue(kotlin.math.abs(one[0].x - 240) <= 180 && kotlin.math.abs(one[0].y - 820) <= 180)  // the center of a 360 px window holding it
+        assertEquals(2, Screens.chaosNodes(glow(P(240, 820), P(1200, 820))).size)
+        assertEquals(emptyList<P>(), Screens.chaosNodes(Frame.blank()))
+    }
+
+    @Test
+    fun chaosStartsTheGlowingNode() {
+        val map = glow(P(240, 820))
+        val (n, device) = chaos(map to chaosMap, cardImg to chaosCard("normal"))
+        assertTrue(n.startChaos())
+        assertEquals(Screens.chaosNodes(map), device.taps)
+        assertEquals(listOf(P(718, 2057)), n.started)
+    }
+
+    @Test
+    fun chaosForkPlaysTheLowestIntensity() {
+        val map = glow(P(240, 820), P(1200, 820))
+        val (a, b) = Screens.chaosNodes(map).let { it[0] to it[1] }
+        val hard = if (a.x < 720) a else b; val easy = if (a.x < 720) b else a
+        val first = if (hard == a) chaosCard("muy") else chaosCard("normal")
+        val second = if (hard == a) chaosCard("normal") else chaosCard("muy")
+        val (n, device) = chaos(map to chaosMap, cardImg to first, map to chaosMap, cardImg to second, map to chaosMap,
+            cardImg to chaosCard("normal"))
+        assertTrue(n.startChaos())
+        assertEquals(listOf(a, P(720, 2293), b, P(720, 2293), easy).map { it.x / 10 to it.y / 10 },
+            device.taps.map { it.x / 10 to it.y / 10 })  // read both, open the easy one (the ✕ match may move a few px)
+        assertEquals(listOf(P(718, 2057)), n.started)
+    }
+
+    @Test
+    fun chaosWithoutEnergyStartsNothing() {
+        val map = glow(P(240, 820))
+        val poor = listOf(chaosMap[0], t("5/30", 1280, 61, 1407, 107))
+        val (n, device) = chaos(map to poor, cardImg to chaosCard("normal"), cardImg to chaosCard("normal"), map to poor)
+        assertFalse(n.startChaos())
+        assertEquals(emptyList<P>(), n.started)
+        assertEquals(2, device.taps.size)  // the node, then the card's ✕
+        assertTrue(kotlin.math.abs(device.taps[1].x - 720) <= 4 && kotlin.math.abs(device.taps[1].y - 2293) <= 4)
+    }
+
+    @Test
+    fun chaosFromTheLobbyGoesThroughTheWorldMap() {
+        val map = glow(P(240, 820))
+        val lobby = lobby("2-50. Canal Antiguo XIII")
+        val (n, device) = chaos(Script.BLANK to lobby, Script.BLANK to lobby, Script.BLANK to this.map, map to chaosMap,
+            cardImg to chaosCard("normal"))
+        assertTrue(n.startChaos())
+        assertEquals(listOf(mapButton.center, this.map[3].center) + Screens.chaosNodes(map), device.taps)
+    }
+
+    @Test
+    fun accountWithoutThePortal() {
+        val (n, _) = chaos(Script.BLANK to lobby("13. Bosque Embrujado II", compass = false))
+        assertThrows(ChaosUnavailable::class.java) { n.startChaos() }
+        val everdale = lobby("81. Picos Helados XII")
+        val (m, _) = chaos(Script.BLANK to everdale, Script.BLANK to everdale, Script.BLANK to map.take(3))
+        assertThrows(ChaosUnavailable::class.java) { m.startChaos() }
+    }
+
+    @Test
+    fun chaosOptionInTheRequest() {
+        val request = buildRequest("alternate", "stars", "x", world = Config.CHAOS)  // mode and level don't apply
+        assertTrue(request.chaos && request.world == Config.CHAOS && !request.alternate && request.level == null)
+        assertFalse(buildRequest("normal", "latest", "", world = "heliora").chaos)
+        assertEquals(setOf("everdale", "heliora", Config.CHAOS), Screens.parseWorldMap(map)!!.keys)
     }
 
     // --- strategy ---

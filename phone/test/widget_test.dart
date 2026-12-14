@@ -46,6 +46,7 @@ void main() {
     expect(o.toJson()['world'], 'heliora');
     expect((Options()..restore({'world': 'atlantis'})).world, '');  // '' = the world the game is in
     expect(worlds, ['everdale', 'heliora']);
+    expect((Options()..restore({'world': 'chaos'})).world, chaos);  // the Portal del Caos
   });
 
   test('options survive a save and restore', () {

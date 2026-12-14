@@ -439,6 +439,16 @@
   "description": "Counter Rate",
   "auto": true
  },
+ "crecimientoconstante": {
+  "name": "Crecimiento Constante",
+  "lang": "es",
+  "rarity": "common",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "support",
+  "description": "Cada turno, tu HP actual y tu HP máx. aumentan un +3%, acumulándose infinitamente.",
+  "auto": true
+ },
  "cripplingcloud": {
   "name": "Crippling Cloud",
   "lang": null,
@@ -1239,6 +1249,16 @@
   "description": "Después de aplicar Quemadura 10 veces, lanza Fusión.",
   "auto": true
  },
+ "gigantificar": {
+  "name": "Gigantificar",
+  "lang": "es",
+  "rarity": "legendary",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "support",
+  "description": "Al inicio del combate y despuês de cada 4 turnos, obtén Agigantar, aumentando tu HP Máx. y tu HP Actual en +100% durante 1 turno",
+  "auto": true
+ },
  "glasscannon": {
   "name": "Glass Cannon",
   "lang": "en",
@@ -1287,6 +1307,16 @@
   "nature": "magic",
   "role": "damage",
   "description": "Después de usar tu Definitiva, lanza 1 Golpe de Llama",
+  "auto": true
+ },
+ "golpedeseguimiento": {
+  "name": "Golpe de Seguimiento",
+  "lang": "es",
+  "rarity": "legendary",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "damage",
+  "description": "Cada 4 Ataques Básicos o Ataques Combo, realiza un Ataque Combo adicional que siempre es un golpe crîtico.",
   "auto": true
  },
  "golpeinicial": {
@@ -2037,6 +2067,16 @@
   "nature": "magic",
   "role": "damage",
   "description": "Bolts have a chance to trigger another Bolt.",
+  "auto": true
+ },
+ "replica": {
+  "name": "Réplica",
+  "lang": null,
+  "rarity": "legendary",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "damage",
+  "description": "Cada 4 turnos, la próxima vez que te ataquen recibirás -50% menos daño y luego realizarás un Contraataque que inflige daño doble.",
   "auto": true
  },
  "resistencia": {

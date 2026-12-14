@@ -11,6 +11,7 @@ object Config {
     const val GAME_LOAD_TIMEOUT = 180.0     // seconds from opening the game to its lobby
     const val MAX_SAME_ERROR = 3            // recoveries for one error before the bot gives up
     val WORLDS = listOf("everdale", "heliora")  // world names on the map; lobby level titles are "N." in the first, "2-N." in the second
+    const val CHAOS = "chaos"  // the world choice for the Portal del Caos (no lobby levels: its own node map)
 
     // Fixed tap targets (elements without readable text)
     val AVENTURA_TAB = P(720, 2410)
@@ -148,6 +149,17 @@ object Config {
     const val QUICK_PATROL_CYAN_MIN = 0.08
     val GUILD_BUTTON = P(89, 2130)
     val GUILD_HALL_LABEL_Y = 900 to 1150  // guild map: the castle's "Sala de / Gremio" label band
+    val LOBBY_POWER_REGION = Region(100, 100, 420, 175)  // lobby top-left: our power "262,9m" under the name
+    // Guild voyages, "Saqueo" tab: rival ships on the sea, a panel for the selected one
+    val PLUNDER_SEA_Y = 450 to 1350
+    val PLUNDER_HULL_HSV = intArrayOf(5, 90, 60) to intArrayOf(22, 255, 230)  // their wooden hulls (the sea is blue)
+    const val PLUNDER_HULL_CELLS = 2
+    const val PLUNDER_HULL_MIN = 500
+    const val PLUNDER_HULL_GAP = 150
+    val PLUNDER_PANEL_Y = 1580 to 2300
+    val PLUNDER_POWER_REGION = Region(200, 1850, 700, 1950)
+    val PLUNDER_NEXT = P(1178, 2196)  // the panel's › arrow: the next ship (it wraps around)
+    const val PLUNDER_MAX_SHIPS = 12
     val ARENA_TICKETS_REGION = Region(815, 45, 940, 125)
     val ARENA_POWER_Y = 440 to 520
     val ARENA_POWER_REGION = Region(300, 440, 680, 520)
@@ -162,6 +174,15 @@ object Config {
     val MODES_SCROLL_UP = P(720, 700) to P(720, 2000)
     const val MODES_MAX_SCROLLS = 3
     const val MODE_FIGHT_TIMEOUT = 240.0
+    // Portal del Caos node map: the node to play next glows blue; its card shows "Intensidad" and "Inicio" ⚡cost
+    val CHAOS_ENERGY_X = 1200..1440
+    val CHAOS_GLOW_HSV = intArrayOf(95, 100, 150) to intArrayOf(112, 255, 255)
+    const val CHAOS_GLOW_CELLS = 9
+    const val CHAOS_GLOW_MIN = 1500
+    const val CHAOS_NODE_GAP = 300
+    val CHAOS_MAP_Y = 280 to 2350
+    val CHAOS_COST_ABOVE_START = 20 to 110
+    const val CHAOS_MIN_ENERGY = 10
     const val MAX_MODE_ACTIONS = 40
     val DOJO_TICKETS_REGION = Region(1270, 45, 1420, 130)
     val DOJO_CHEST_Y = 2000 to 2250

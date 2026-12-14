@@ -8,7 +8,7 @@ from roguebot import config, labels, navigation, strategy
 from roguebot.build import Build
 from roguebot.navigation import Navigator
 from roguebot.request import RunRequest, build_request
-from roguebot.screens import (DIRT, EMPTY, TREASURE, LevelScreen, parse_anvil, parse_contracts, Lobby, Mode, classify_level_screen, event_options,
+from roguebot.screens import (DIRT, EMPTY, TREASURE, LevelScreen, parse_anvil, parse_contracts, parse_energy, Lobby, Mode, classify_level_screen, event_options,
                               miner_tile, miner_tiles, parse_hp, parse_lobby, parse_money, parse_paths, parse_shop,
                               parse_skill_cards, parse_world_map, treasures_left)
 from roguebot.vision import Text, parse_level_number, parse_world_number
@@ -54,7 +54,7 @@ def test_world_map(ocr, name):
     """The map is drawn around the current world: the islands move, their name labels are what is tapped."""
     img, texts = load(ocr, name)
     worlds = parse_world_map(texts)
-    assert set(worlds) == {"everdale", "heliora"}  # "Portal del Caos" (locked, beta) is not a known world
+    assert set(worlds) == {"everdale", "heliora", "chaos"}  # the Portal del Caos is played since 2026-12-14
     assert worlds["heliora"].center[0] < worlds["everdale"].center[0]
     assert parse_lobby(texts) is None and classify_level_screen(img, texts).kind is LevelScreen.UNKNOWN
 
@@ -514,3 +514,107 @@ def test_anvil_rule():
     assert not strategy.anvil_upgrade(10) and not strategy.anvil_upgrade(None)  # unreadable chance: take
     assert LevelScreen.ANVIL in navigation.ON_BOARD and LevelScreen.ANVIL in navigation.IN_LEVEL
     assert parse_anvil([Text("Recibes", 353, 2219, 659, 2312), Text("Reforzar", 765, 2219, 1100, 2312)]) is None  # no anvil title
+
+
+# --- Portal del Caos (seen 2026-12-14) ---------------------------------------------------------
+
+def test_chaos_map(ocr):
+    from roguebot.screens import chaos_energy, chaos_map, chaos_nodes, parse_chaos_card
+    img, texts = load(ocr, "chaos_map.png")
+    assert chaos_map(texts) and chaos_energy(texts) == 45 and parse_chaos_card(texts) is None
+    assert parse_energy(texts) is None  # not the lobby's energy
+    (x, y), = chaos_nodes(img)  # only the glowing node, not the other nodes or the done ones
+    assert abs(x - 240) < 60 and abs(y - 820) < 60
+    assert classify_level_screen(img, texts).kind is LevelScreen.UNKNOWN and parse_lobby(texts) is None
+
+
+@pytest.mark.parametrize("name", ["world_map_chaos.png", "lobby_heliora_normal.png", "plunder_ships.png"])
+def test_not_the_chaos_map(ocr, name):
+    from roguebot.screens import chaos_map
+    _, texts = load(ocr, name)
+    assert not chaos_map(texts)
+
+
+def test_chaos_node_card(ocr):
+    from roguebot.screens import chaos_energy, chaos_map, parse_chaos_card
+    _, texts = load(ocr, "chaos_card.png")
+    card = parse_chaos_card(texts)
+    assert card.intensity == 0 and card.cost == 10 and card.start.text == "Inicio" and not chaos_map(texts)
+    assert chaos_energy(texts) == 45
+
+
+def test_chaos_node_card_not_reachable_yet(ocr):
+    from roguebot.screens import parse_chaos_card
+    _, texts = load(ocr, "chaos_card_locked.png")  # "Intensidad: Muy / Caótico", no Inicio
+    card = parse_chaos_card(texts)
+    assert card.intensity == 2 and card.start is None and card.cost is None
+
+
+def test_world_map_with_the_portal_open(ocr):
+    _, texts = load(ocr, "world_map_chaos.png")
+    worlds = parse_world_map(texts)
+    assert set(worlds) == {"everdale", "heliora", "chaos"} and worlds["chaos"].text == "Portal del Caos"
+
+
+def test_chaos_option_in_the_request():
+    request = build_request("alternate", "stars", "x", world="chaos")  # mode and level don't apply
+    assert request.chaos and request.world == "chaos" and not request.alternate and request.level is None
+    assert not build_request("normal", "latest", "", world="heliora").chaos
+
+
+CHAOS_MAP = [Text("Reino del Caos Beta", 252, 59, 770, 121), Text("45/30", 1280, 61, 1407, 107)]
+
+
+def chaos_card(intensity, start=True):
+    words = {"normal": [Text("Intensidad: Normal", 541, 713, 901, 756)],
+             "muy": [Text("Intensidad: Muy", 590, 695, 848, 738), Text("Caótico", 658, 732, 781, 774)]}[intensity]
+    return CHAOS_MAP + words + ([Text("10", 721, 1967, 801, 2032), Text("Inicio", 644, 2025, 792, 2089)] if start else [])
+
+
+def _chaos_nav(monkeypatch, frames, nodes):
+    nav = _world_nav(monkeypatch, frames, None)
+    monkeypatch.setattr(navigation, "chaos_nodes", lambda img: nodes)
+    monkeypatch.setattr(navigation, "close_button", lambda img: (720, 2293))
+    nav.started = []
+    nav._press_start = lambda button, mode: nav.started.append(button.center)
+    return nav
+
+
+def test_chaos_starts_the_glowing_node(monkeypatch):
+    nav = _chaos_nav(monkeypatch, [CHAOS_MAP, chaos_card("normal")], [(240, 820)])
+    assert nav.start_chaos()
+    assert nav.device.taps == [(240, 820)] and nav.started == [(718, 2057)]
+
+
+def test_chaos_fork_plays_the_lowest_intensity(monkeypatch):
+    nav = _chaos_nav(monkeypatch, [CHAOS_MAP, chaos_card("muy"), CHAOS_MAP, chaos_card("normal"), CHAOS_MAP,
+                                   chaos_card("normal")], [(240, 820), (1200, 820)])
+    assert nav.start_chaos()
+    assert nav.device.taps == [(240, 820), (720, 2293), (1200, 820), (720, 2293), (1200, 820)]  # read both, open the easy one
+    assert nav.started == [(718, 2057)]
+
+
+def test_chaos_without_energy_starts_nothing(monkeypatch):
+    poor = [CHAOS_MAP[0], Text("5/30", 1280, 61, 1407, 107)]
+    nav = _chaos_nav(monkeypatch, [poor, chaos_card("normal"), poor], [(240, 820)])
+    assert not nav.start_chaos()
+    assert nav.started == [] and nav.device.taps == [(240, 820), (720, 2293)]  # the card is closed again
+
+
+def test_chaos_from_the_lobby_goes_through_the_world_map(monkeypatch):
+    lobby = _lobby("2-50. Canal Antiguo XIII")
+    nav = _chaos_nav(monkeypatch, [lobby, lobby, MAP, CHAOS_MAP, chaos_card("normal")], [(240, 820)])
+    assert nav.start_chaos()
+    assert nav.device.taps == [MAP_BUTTON.center, MAP[3].center, (240, 820)]
+
+
+def test_account_without_the_portal(monkeypatch):
+    from roguebot.navigation import ChaosUnavailable
+    lobby = _lobby("13. Bosque Embrujado II", compass=False)
+    nav = _chaos_nav(monkeypatch, [lobby], [])
+    with pytest.raises(ChaosUnavailable):
+        nav.start_chaos()
+    everdale = _lobby("81. Picos Helados XII")
+    nav = _chaos_nav(monkeypatch, [everdale, everdale, MAP[:3]], [])  # no portal on the map
+    with pytest.raises(ChaosUnavailable):
+        nav.start_chaos()

@@ -1,5 +1,5 @@
 """Full routine: VIP cards, daily rewards, mail, the daily modes (Arena, Dojo, Tower, Dungeon Dive,
-Crystal Mines, Pet Kingdom), patrol and the guild raid/donation. Each part spends its tickets/attempts;
+Crystal Mines, Pet Kingdom), patrol and the guild raid/donation/voyages. Each part spends its tickets/attempts;
 a part that gets stuck is reported as failed and the routine goes on with the next one."""
 
 import logging
@@ -10,8 +10,9 @@ from roguebot import config, labels as L
 from roguebot.build import Build, BuildState, shop_order
 from roguebot.device import Device
 from roguebot.mode_screens import (FightResult, back_arrow, tower_cleared, daily_claim, free_donation, parse_patrol, parse_quick_patrol, patrol_button, guild_hall, guild_hall_donate, in_guild, is_modes_list, mail_claim_all, menu_entry, mode_closed, mode_entry, parse_arena, parse_arena_opponents,
-                                   parse_dive, parse_dojo, parse_dungeon_popup, parse_fight_result, parse_raid,
-                                   parse_skill_choice, parse_tower, pick_opponent, vip_cards_icon, vip_claim_all)
+                                   parse_dive, parse_dojo, parse_dungeon_popup, parse_fight_result, parse_own_power,
+                                   parse_plunder, parse_raid, parse_skill_choice, parse_tower, parse_voyages, pick_opponent,
+                                   pick_ship, ship_spots, vip_cards_icon, vip_claim_all, voyages_label)
 from roguebot.navigation import NavigationError, Navigator, _still_there
 from roguebot.play import PlayError
 from roguebot.screens import close_button, parse_energy, parse_lobby, parse_skill_cards, popup_close, rarity_name
@@ -20,7 +21,7 @@ from roguebot.vision import Ocr, Text, find
 
 log = logging.getLogger(__name__)
 
-PARTS = ("vip", "daily", "mail", "patrol", "arena", "dojo", "tower", "dive", "mines", "pets", "raid", "donate")
+PARTS = ("vip", "daily", "mail", "patrol", "arena", "dojo", "tower", "dive", "mines", "pets", "raid", "donate", "voyage")
 MODE_PARTS = ("arena", "dojo", "tower", "dive", "mines", "pets")  # run from the modes list without going back to the lobby
 MAX_BACK_STEPS = 8   # screens to back out of (popups, arena panel, mode screen) to reach the modes list
 DONE, SKIPPED, FAILED = "done", "skipped", "failed"
@@ -62,7 +63,7 @@ class Routine:
         steps = {"arena": self.arena, "dojo": self.dojo, "dive": self.dive, "daily": self.daily, "mail": self.mail,
                  "tower": self.tower, "mines": lambda: self.dungeon(L.MINES),
                  "pets": lambda: self.dungeon(L.PETS), "raid": self.raid, "vip": self.vip, "patrol": self.patrol,
-                 "donate": self.donate}
+                 "donate": self.donate, "voyage": self.voyage}
         for part, following in zip(PARTS, PARTS[1:] + (None,)):
             if part in finished:
                 continue
@@ -267,15 +268,17 @@ class Routine:
         popup = self._wait_for(lambda img, texts: self._claim_or(texts, parse_patrol), "patrol popup")
         # Seconds until the reward is worth claiming (None: unknown). Quick patrols are used up below.
         self.patrol_wait = None if popup.elapsed is None else max(0, config.PATROL_CLAIM_AFTER - popup.elapsed)
-        if popup.elapsed is not None and popup.elapsed >= config.PATROL_CLAIM_AFTER:
-            log.info("Patrol: claiming the reward (%d:%02d)", popup.elapsed // 3600, popup.elapsed % 3600 // 60)
+        # An unreadable counter is claimed too: past its 8 h cap it shows no time any more, and the bot
+        # never claimed again (seen 2026-11-20 and 2026-12-13, after a night with the bot off). A claim is free.
+        if popup.elapsed is None or popup.elapsed >= config.PATROL_CLAIM_AFTER:
+            log.info("Patrol: claiming the reward (%s)", "counter unreadable" if popup.elapsed is None
+                     else f"{popup.elapsed // 3600}:{popup.elapsed % 3600 // 60:02d}")
             self._tap(popup.claim)
             self.patrol_wait = config.PATROL_CLAIM_AFTER  # the counter starts again from 0
             time.sleep(config.UI_SETTLE)
             popup = self._wait_for(lambda img, texts: self._claim_or(texts, parse_patrol), "patrol popup")
         else:
-            log.info("Patrol: not claiming yet (counter %s)",
-                     "unreadable" if popup.elapsed is None else f"{popup.elapsed // 3600}:{popup.elapsed % 3600 // 60:02d}")
+            log.info("Patrol: not claiming yet (counter %d:%02d)", popup.elapsed // 3600, popup.elapsed % 3600 // 60)
         self._tap(popup.quick)
         for _ in range(config.MAX_MODE_ACTIONS):
             quick, energy = self._wait_for(lambda img, texts: self._claim_or(
@@ -317,6 +320,98 @@ class Routine:
             # where the free button is gone (reward popup), never on a stale one that still says "Gratis".
             self._wait_change(lambda t: free_donation(t) is None)
         return DONE
+
+    def voyage(self) -> str:
+        """Guild harbour ("Viajes"): collect the ships that are back, then plunder rival ships while
+        attempts are left. Skipped outside a guild or without the harbour on the guild map."""
+        texts = self._lobby_texts()
+        if not in_guild(texts):
+            log.info("Not in a guild, skipping the voyages")
+            return SKIPPED
+        own = parse_own_power(texts) or parse_own_power(self.ocr.read(self._capture()[0], config.LOBBY_POWER_REGION))
+        self.device.tap(*config.GUILD_BUTTON)
+        texts = self._wait_for(lambda img, t: (guild_hall(t) or find(t, L.RAID_BOSS)) and t, "guild map")
+        harbour = voyages_label(texts)
+        if not harbour:
+            log.info("No voyages on the guild map, skipping")
+            return SKIPPED
+        self._tap(harbour)
+        for _ in range(config.MAX_MODE_ACTIONS):
+            screen = self._wait_for(lambda img, t: self._claim_or(t, parse_voyages), "voyages screen")
+            if not screen.collect:
+                break
+            log.info("Voyages: collecting a ship that is back")
+            self._tap(screen.collect)
+            self._wait_change(lambda t: find(t, L.VOYAGE_COLLECT, exact=True) is None)  # never tap it twice
+        log.info("Voyages: %s left today", "?" if screen.voyages_left is None else screen.voyages_left)
+        if screen.plunder_tab is None:
+            self._fail("Plunder tab not found on the voyages screen")
+        if own is None:
+            log.info("Plunder: our power not read in the lobby, skipping it")
+            return DONE
+        self._tap(screen.plunder_tab)
+        return self._plunder(own)
+
+    def _plunder(self, own: int) -> str:
+        """Rival ships: while attempts are left, the best tier whose defender is weaker than us. No ship
+        like that: the free refresh once, then stop."""
+        refreshed = False
+        for _ in range(config.MAX_MODE_ACTIONS):
+            screen = self._wait_for(lambda img, t: self._claim_or(t, parse_plunder), "plunder screen")
+            if not screen.attempts:
+                log.info("Plunder: no attempts left")
+                return DONE
+            ships = self._read_ships()
+            i = pick_ship(own, ships)
+            log.info("Plunder: power %d, ships %s", own, [(s.name, L.SHIP_TIERS[s.tier].variants[0] if s.tier is not None
+                                                           else "?", s.power, "done" if s.plundered else "") for s in ships])
+            if i is None:
+                if screen.free_refresh and not refreshed:
+                    log.info("Plunder: no weaker ship to plunder, using the free refresh")
+                    self._tap(screen.free_refresh)
+                    refreshed = True
+                    time.sleep(config.UI_SETTLE)
+                    continue
+                log.info("Plunder: no weaker ship to plunder")
+                return DONE
+            ship = self._select_ship(ships[i])
+            log.info("Plunder: attacking %s (%s, power %d)", ship.name, L.SHIP_TIERS[ship.tier].variants[0], ship.power)
+            self._press(ship.button)
+            self._fight()
+        self._fail("Plunder did not run out of attempts")
+
+    def _ship_panel(self, previous: tuple | None = None):
+        """The selected ship's panel, once it shows another ship than `previous` (or after CHANGE_TIMEOUT:
+        a single ship never changes)."""
+        if previous is not None:
+            self._wait_change(lambda t: (p := parse_plunder(t)) is not None and p.ship is not None and p.ship.id != previous)
+        return self._wait_for(lambda img, t: (p := parse_plunder(t, img, self.ocr)) and p.ship, "rival ship panel")
+
+    def _read_ships(self) -> list:
+        """Every rival ship's panel: tap one ship, then the › arrow until the first one shows again."""
+        img, _ = self._capture()
+        spots = ship_spots(img)
+        if not spots:
+            self._fail("No rival ships found", img)
+        self.device.tap(*spots[0])
+        ships = [self._ship_panel()]
+        for _ in range(config.PLUNDER_MAX_SHIPS):
+            self.device.tap(*config.PLUNDER_NEXT)
+            ship = self._ship_panel(ships[-1].id)
+            if ship.id == ships[0].id:
+                break
+            ships.append(ship)
+        return ships
+
+    def _select_ship(self, wanted):
+        """Step with the › arrow until the wanted ship's panel shows."""
+        ship = self._ship_panel()
+        for _ in range(config.PLUNDER_MAX_SHIPS):
+            if ship.id == wanted.id:
+                return ship
+            self.device.tap(*config.PLUNDER_NEXT)
+            ship = self._ship_panel(ship.id)
+        self._fail("The chosen rival ship did not show again")
 
     def vip(self) -> str:
         """VIP cards: "Reclamar todo" (daily rewards). A grey button (already claimed) ignores the tap."""

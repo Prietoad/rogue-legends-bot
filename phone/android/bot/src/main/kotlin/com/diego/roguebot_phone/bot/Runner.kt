@@ -17,9 +17,12 @@ data class RunRequest(
     val pendingStars: Boolean = false,
     val loop: Boolean = false,        // keep running: out of energy -> wait for energy -> (routine ->) levels again
     val ads: Boolean = false,
-    val world: String? = null,        // the world whose levels are played (Config.WORLDS); null = whichever the game is in
+    val world: String? = null,        // the world whose levels are played (Config.WORLDS or Config.CHAOS); null = whichever the game is in
     val alternate: Boolean = false,   // after each level switch between normal and elite (`mode` = the one to play next)
-)
+) {
+    /** Play the Portal del Caos node map instead of lobby levels (no mode, no level choice there). */
+    val chaos: Boolean get() = world == Config.CHAOS
+}
 
 const val LATEST = "latest"
 const val STARS = "stars"
@@ -31,7 +34,8 @@ const val ALTERNATE = "alternate"  // mode choice: one level in normal, the next
  * Levels always run until out of energy; `loop` then waits for energy and starts again. */
 fun buildRequest(mode: String, source: String, level: String, full: Boolean = false,
                  build: Build = Build(), loop: Boolean = false, ads: Boolean = false, world: String? = null): RunRequest {
-    val w = world?.takeIf { it in Config.WORLDS }
+    val w = world?.takeIf { it in Config.WORLDS || it == Config.CHAOS }
+    if (w == Config.CHAOS) return RunRequest(Mode.NORMAL, null, true, full, build, loop = loop, ads = ads, world = w)  // its own node map
     val alternate = mode == ALTERNATE
     val m = if (alternate) Mode.NORMAL else Mode.values().first { it.value == mode }
     if (source == LATEST || source == BEATEN || source == PENDING) {
@@ -123,6 +127,10 @@ class Runner(
     }
 
     private fun startLevel(nav: Navigator, r: RunRequest): Int? {
+        if (r.chaos) {
+            nav.startChaos()
+            return null
+        }
         if (r.pendingStars) nav.startPendingStars(r.mode)?.let { return it }
         if (r.lastBeaten) return nav.startLastBeaten(r.mode)
         if (r.level == null) return nav.startLatest(r.mode)
@@ -150,12 +158,14 @@ class Runner(
         }
     }
 
-    private fun waitForEnergy(nav: Navigator) {
+    /** Loop mode: idle until a run is affordable again. The Portal del Caos has its own energy, read on its map. */
+    private fun waitForEnergy(nav: Navigator, chaos: Boolean = false) {
+        val need = if (chaos) Config.CHAOS_MIN_ENERGY else Config.MIN_RUN_ENERGY
         while (true) {
             try {
-                val e = nav.goToLobby().energy ?: 0
-                if (e >= Config.MIN_RUN_ENERGY) return
-                Log.info("Waiting for energy ($e/${Config.MIN_RUN_ENERGY})")
+                val e = (if (chaos) nav.chaosEnergy() else nav.goToLobby().energy) ?: 0
+                if (e >= need) return
+                Log.info("Waiting for ${if (chaos) "Portal del Caos " else ""}energy ($e/$need)")
             } catch (e: NavigationError) {
                 Log.error("Waiting for energy: ${e.message}")
             }
@@ -166,7 +176,7 @@ class Runner(
     /** One try: the game in front, then the requested work. `state` keeps results across tries. */
     private fun attempt(state: State): Report {
         var request = state.request
-        val nav = Navigator(device, ocr, dryRun, request.ads, clock, debug, request.world)
+        val nav = Navigator(device, ocr, dryRun, request.ads, clock, debug, if (request.chaos) null else request.world)
         val playLevel = { Player(device, ocr, request.build, catalog, request.ads, clock, debug).playLevel() }
         nav.resumeLevel = { playLevel().also { state.resumed++ } }
         var opened = false
@@ -204,6 +214,20 @@ class Runner(
             while (true) {
                 if (!request.repeat && results.isNotEmpty()) return Report(results.toList())
                 claimPatrol(Routine(device, ocr, nav, request.ads, clock = clock), state)  // first: its quick patrols spend energy
+                if (request.chaos) {  // its own node map and energy
+                    try {
+                        if (!nav.startChaos()) break
+                    } catch (e: ChaosUnavailable) {
+                        Log.warn("${e.message}: playing the levels of the current world instead")
+                        request = request.copy(world = null)
+                        state.request = request
+                        continue
+                    }
+                    results.add(Player(device, ocr, request.build, catalog, request.ads, clock, debug).playLevel())
+                    nav.goToLobby()
+                    Log.info("Portal del Caos node finished: ${results.last().value} (run ${results.size})")
+                    continue
+                }
                 if (request.repeat && energy(nav) < Config.MIN_RUN_ENERGY) {
                     if (nav.claimFreeEnergy() < Config.MIN_RUN_ENERGY) break
                 }
@@ -235,7 +259,7 @@ class Runner(
             }
             if (!request.loop) break
             Log.info("Cycle $cycle finished (${results.size} runs so far), waiting for energy")
-            waitForEnergy(nav)
+            waitForEnergy(nav, request.chaos)
             state.routineDone = false
             state.progress = RoutineProgress()
         }

@@ -44,6 +44,11 @@ object L {
     val POPUP_CLOSE = l("para cerrar", "to close")
     val WORLD_MAP_BUTTON = l("mundial", listOf("world map", "world"))  // lobby "Mapa / Mundial" compass; en guessed
     val WORLD_MAP_TITLE = l("mapa mundial", "world map")               // the map screen: one island per world; en guessed
+    // Portal del Caos (seen 2026-12-14, Beta): a roguelite world with its own map of level nodes and its own energy
+    val CHAOS_PORTAL = l("portal del caos", "chaos portal")  // exact; its island label on the World Map; en guessed
+    val CHAOS_TITLE = l("reino del caos", "chaos realm")
+    val CHAOS_INTENSITY = l("intensidad", "intensity")
+    val CHAOS_INTENSITIES = listOf(l("normal", "normal"), l("caotico", "chaotic"), l("muy", "very"))  // easiest first
     val LOBBY_TAB = l("aventura", "adventure")  // exact; footer tab label, dimmed under lobby popups
     val MODES_BUTTON = l("modos", "modes")      // exact; lobby bottom-right (OCR often garbles it)
 
@@ -154,6 +159,18 @@ object L {
     val GUILD_HALL_LOWER = l("gremio", "guild hall")  // exact; its second line (the flag over "Sala de" garbles it)
     val DONATE = l("donar", "donate")
     val DONATION_TITLE = l("donacion de gremio", "guild donation")
+    // Guild voyages (seen 2026-12-14, Spanish only; en guessed)
+    val VOYAGES = l("viajes", "voyages")                     // exact; guild map label, and the harbour screen title
+    val VOYAGES_LEFT = l("viajes restantes hoy", "voyages left today")
+    val VOYAGE_COLLECT = l("recolectar", "collect")          // exact
+    val PLUNDER = l("saqueo", "plunder")                     // exact; the bottom tab, and the panel's button
+    val PLUNDER_TITLE = l("barcos rivales", "rival ships")
+    val PLUNDER_ATTEMPTS = l("intentos restantes hoy", "attempts left today")
+    val PLUNDER_SHIP = l("barco de", "ship of")
+    val PLUNDERED = l("saqueado", "plundered")
+    val SHIP_TIERS = listOf(l(listOf("mitico", "mitica"), "mythic"), l(listOf("legendario", "legendaria"), "legendary"),
+        l(listOf("epico", "epica"), "epic"), l(listOf("raro", "rara"), "rare"), l("superior", listOf("superior", "uncommon")),
+        l("comun", "common"))  // best first (sails: yellow, purple, blue, green, white)
     val RAID_BOSS = l("incursion", "raid boss")
     val RAID_TITLE = l("asalto de gremio", "guild raid")
     val RAID_ATTEMPTS = l("intentos diarios", "daily attempts left")

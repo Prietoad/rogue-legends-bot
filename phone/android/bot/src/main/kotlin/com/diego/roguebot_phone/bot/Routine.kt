@@ -4,10 +4,10 @@ import kotlin.math.abs
 
 /**
  * Port of roguebot/routine.py: full routine (VIP cards, daily rewards, mail, the six modes, patrol,
- * guild raid and donation). A part that gets stuck is reported as failed and the next one runs.
+ * guild raid, donation and voyages). A part that gets stuck is reported as failed and the next one runs.
  */
 object Parts {
-    val ALL = listOf("vip", "daily", "mail", "patrol", "arena", "dojo", "tower", "dive", "mines", "pets", "raid", "donate")
+    val ALL = listOf("vip", "daily", "mail", "patrol", "arena", "dojo", "tower", "dive", "mines", "pets", "raid", "donate", "voyage")
     val MODES = listOf("arena", "dojo", "tower", "dive", "mines", "pets")
     const val DONE = "done"
     const val SKIPPED = "skipped"
@@ -48,7 +48,7 @@ open class Routine(
         val steps = mapOf<String, () -> String>(
             "arena" to ::arena, "dojo" to ::dojo, "dive" to ::dive, "daily" to ::daily, "mail" to ::mail, "tower" to ::tower,
             "mines" to { dungeon(L.MINES) }, "pets" to { dungeon(L.PETS) }, "raid" to ::raid, "vip" to ::vip,
-            "patrol" to ::patrol, "donate" to ::donate,
+            "patrol" to ::patrol, "donate" to ::donate, "voyage" to ::voyage,
         )
         val results = progress.parts
         val finished = results.map { it.first }.toSet()
@@ -268,14 +268,15 @@ open class Routine(
         var popup = waitFor("patrol popup") { _, t -> claimOr(t, ModeScreens::parsePatrol) }
         patrolWait = popup.elapsed?.let { maxOf(0, Config.PATROL_CLAIM_AFTER - it).toDouble() }
         val elapsed = popup.elapsed
-        if (elapsed != null && elapsed >= Config.PATROL_CLAIM_AFTER) {
-            Log.info("Patrol: claiming the reward (${elapsed / 3600}:${"%02d".format(elapsed % 3600 / 60)})")
+        // An unreadable counter is claimed too: past its 8 h cap it shows no time any more (a claim is free).
+        if (elapsed == null || elapsed >= Config.PATROL_CLAIM_AFTER) {
+            Log.info("Patrol: claiming the reward (${elapsed?.let { "${it / 3600}:${"%02d".format(it % 3600 / 60)}" } ?: "counter unreadable"})")
             tap(popup.claim)
             patrolWait = Config.PATROL_CLAIM_AFTER.toDouble()
             clock.sleep(Config.UI_SETTLE)
             popup = waitFor("patrol popup") { _, t -> claimOr(t, ModeScreens::parsePatrol) }
         } else {
-            Log.info("Patrol: not claiming yet (counter ${elapsed?.let { "${it / 3600}:${"%02d".format(it % 3600 / 60)}" } ?: "unreadable"})")
+            Log.info("Patrol: not claiming yet (counter ${elapsed / 3600}:${"%02d".format(elapsed % 3600 / 60)})")
         }
         tap(popup.quick)
         repeat(Config.MAX_MODE_ACTIONS) {
@@ -324,6 +325,110 @@ open class Routine(
             waitChange { x -> ModeScreens.freeDonation(x) == null }  // never decide on a stale "Gratis" frame
         }
         return Parts.DONE
+    }
+
+    /** Guild harbour ("Viajes"): collect the ships that are back, then plunder rival ships while attempts
+     *  are left. Skipped outside a guild or without the harbour on the guild map. */
+    open fun voyage(): String {
+        var texts = lobbyTexts()
+        if (!ModeScreens.inGuild(texts)) {
+            Log.info("Not in a guild, skipping the voyages")
+            return Parts.SKIPPED
+        }
+        val own = ModeScreens.parseOwnPower(texts) ?: ModeScreens.parseOwnPower(ocr.read(capture().first, Config.LOBBY_POWER_REGION))
+        device.tap(Config.GUILD_BUTTON)
+        texts = waitFor("guild map") { _, t -> if (ModeScreens.guildHall(t) != null || find(t, L.RAID_BOSS) != null) t else null }
+        val harbour = ModeScreens.voyagesLabel(texts)
+        if (harbour == null) {
+            Log.info("No voyages on the guild map, skipping")
+            return Parts.SKIPPED
+        }
+        tap(harbour)
+        var screen: ModeScreens.VoyageScreen
+        var actions = 0
+        while (true) {
+            screen = waitFor("voyages screen") { _, t -> claimOr(t, ModeScreens::parseVoyages) }
+            val collect = screen.collect ?: break
+            if (++actions > Config.MAX_MODE_ACTIONS) fail("Voyages did not stop showing ships to collect")
+            Log.info("Voyages: collecting a ship that is back")
+            tap(collect)
+            waitChange { find(it, L.VOYAGE_COLLECT, exact = true) == null }  // never tap it twice
+        }
+        Log.info("Voyages: ${screen.voyagesLeft ?: "?"} left today")
+        val tab = screen.plunderTab ?: fail("Plunder tab not found on the voyages screen")
+        if (own == null) {
+            Log.info("Plunder: our power not read in the lobby, skipping it")
+            return Parts.DONE
+        }
+        tap(tab)
+        return plunder(own)
+    }
+
+    /** Rival ships: while attempts are left, the best tier whose defender is weaker than us. No ship like
+     *  that: the free refresh once, then stop. */
+    private fun plunder(own: Long): String {
+        var refreshed = false
+        repeat(Config.MAX_MODE_ACTIONS) {
+            val screen = waitFor("plunder screen") { _, t -> claimOr(t) { x -> ModeScreens.parsePlunder(x) } }
+            if (screen.attempts == null || screen.attempts == 0) {
+                Log.info("Plunder: no attempts left")
+                return Parts.DONE
+            }
+            val ships = readShips()
+            val i = ModeScreens.pickShip(own, ships)
+            Log.info("Plunder: power $own, ships ${ships.map { s -> listOf(s.name, s.tier?.let { L.SHIP_TIERS[it].variants[0] } ?: "?", s.power, if (s.plundered) "done" else "") }}")
+            if (i == null) {
+                val refresh = screen.freeRefresh
+                if (refresh != null && !refreshed) {
+                    Log.info("Plunder: no weaker ship to plunder, using the free refresh")
+                    tap(refresh)
+                    refreshed = true
+                    clock.sleep(Config.UI_SETTLE)
+                    return@repeat
+                }
+                Log.info("Plunder: no weaker ship to plunder")
+                return Parts.DONE
+            }
+            val ship = selectShip(ships[i])
+            Log.info("Plunder: attacking ${ship.name} (${L.SHIP_TIERS[ship.tier!!].variants[0]}, power ${ship.power})")
+            press(ship.button ?: fail("The rival ship's plunder button was not read"))
+            fight()
+        }
+        fail("Plunder did not run out of attempts")
+    }
+
+    /** The selected ship's panel, once it shows another ship than `previous` (or after CHANGE_TIMEOUT: a
+     *  single ship never changes). */
+    private fun shipPanel(previous: Pair<Int?, Long?>? = null): ModeScreens.Ship {
+        if (previous != null) waitChange { ModeScreens.parsePlunder(it)?.ship?.let { s -> s.id != previous } == true }
+        return waitFor("rival ship panel") { img, t -> ModeScreens.parsePlunder(t, img, ocr)?.ship }
+    }
+
+    /** Every rival ship's panel: tap one ship, then the › arrow until the first one shows again. */
+    private fun readShips(): List<ModeScreens.Ship> {
+        val img = capture().first
+        val spots = ModeScreens.shipSpots(img)
+        if (spots.isEmpty()) fail("No rival ships found", img)
+        device.tap(spots[0])
+        val ships = arrayListOf(shipPanel())
+        repeat(Config.PLUNDER_MAX_SHIPS) {
+            device.tap(Config.PLUNDER_NEXT)
+            val ship = shipPanel(ships.last().id)
+            if (ship.id == ships[0].id) return ships
+            ships.add(ship)
+        }
+        return ships
+    }
+
+    /** Step with the › arrow until the wanted ship's panel shows. */
+    private fun selectShip(wanted: ModeScreens.Ship): ModeScreens.Ship {
+        var ship = shipPanel()
+        repeat(Config.PLUNDER_MAX_SHIPS) {
+            if (ship.id == wanted.id) return ship
+            device.tap(Config.PLUNDER_NEXT)
+            ship = shipPanel(ship.id)
+        }
+        fail("The chosen rival ship did not show again")
     }
 
     open fun vip(): String {
@@ -427,7 +532,7 @@ open class Routine(
     /** Wait out a mode/raid fight, picking skills (Dojo, raid) by the build. Never taps "Skip" (paid VIP
      * offer). With `nextFloor`, a tower win goes on with "Próximo piso" (when shown) instead of "Confirmar";
      * the result's nextFloor says which one was tapped. */
-    internal fun fight(nextFloor: Boolean = false): ModeScreens.FightResult {
+    internal open fun fight(nextFloor: Boolean = false): ModeScreens.FightResult {
         val deadline = clock.now() + Config.MODE_FIGHT_TIMEOUT
         var img: Frame? = null
         val state = BuildState()  // skills taken in this fight
@@ -537,7 +642,7 @@ open class Routine(
      * settling) is tapped again while the button is still in place after PRESS_RETAP_AFTER s; a tap that
      * registered leaves the screen, so this never spends twice. `left` tells it worked when the button
      * stays visible under the next screen. */
-    internal fun press(button: Text, left: ((List<Text>) -> Boolean)? = null) {
+    internal open fun press(button: Text, left: ((List<Text>) -> Boolean)? = null) {
         tap(button)
         repeat(PRESS_RETAPS) {
             val deadline = clock.now() + PRESS_RETAP_AFTER

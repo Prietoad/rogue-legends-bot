@@ -115,6 +115,15 @@ def outputs(img, texts, ocr) -> dict:
         "parse_raid": M.parse_raid(texts),
         "parse_skill_choice": M.parse_skill_choice(texts),
         "parse_fight_result": M.parse_fight_result(texts),
+        "voyages_label": M.voyages_label(texts),
+        "parse_voyages": M.parse_voyages(texts),
+        "parse_plunder": M.parse_plunder(texts, img, ocr),
+        "ship_spots": M.ship_spots(img) if M.parse_plunder(texts) else None,  # only used on that screen
+        "parse_own_power": M.parse_own_power(texts) if S.parse_lobby(texts) else None,  # only read in the lobby
+        "chaos_map": S.chaos_map(texts),
+        "chaos_energy": S.chaos_energy(texts),
+        "chaos_nodes": S.chaos_nodes(img) if S.chaos_map(texts) else None,  # only used on the map
+        "parse_chaos_card": S.parse_chaos_card(texts),
     }
     for name in ("ARENA", "DOJO", "TOWER", "DIVE", "MINES", "PETS"):
         entry = M.mode_entry(texts, getattr(L, name))

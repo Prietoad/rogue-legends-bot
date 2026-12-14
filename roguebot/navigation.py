@@ -10,7 +10,8 @@ import cv2
 from roguebot import config, labels
 from roguebot.device import Device
 from roguebot.mode_screens import back_arrow, parse_fight_result, tower_cleared
-from roguebot.screens import (Card, LevelScreen, Lobby, Mode, classify_level_screen, close_button, close_button_any_size,
+from roguebot.screens import (Card, LevelScreen, Lobby, Mode, chaos_energy, chaos_map, chaos_nodes, classify_level_screen,
+                              close_button, close_button_any_size, parse_chaos_card,
                               footer_visible, is_loading, is_star_list, lobby_behind, outside_tap_clear,
                               parse_elite_dialog, parse_energy, parse_energy_popup, parse_lobby, parse_star_list,
                               parse_world_map, popup_close, resume_prompt, tutorial_hand, update_required)
@@ -56,6 +57,10 @@ class StarsUnavailable(LevelUnavailable):
 
 class EliteUnavailable(LevelUnavailable):
     """Elite mode is not unlocked on this account."""
+
+
+class ChaosUnavailable(LevelUnavailable):
+    """No Portal del Caos on this account (no World Map, not on it, or locked)."""
 
 
 WORLD_READS = 3  # lobby reads for the level title (it tells the world) before opening the map anyway
@@ -142,6 +147,82 @@ class Navigator:
         img, texts = self._capture_change(is_star_list)
         if not is_star_list(texts):
             self._fail("Desafio de Estrellas list did not open", img)
+
+    def start_chaos(self) -> bool:
+        """Portal del Caos: open its node map and start the node that glows (a fork glows on each path:
+        the lowest "Intensidad" is played, so runs go further). False, with nothing started, when the
+        portal's own energy can't pay the node."""
+        img, texts = self._open_chaos()
+        energy, nodes = chaos_energy(texts), chaos_nodes(img)
+        if not nodes:
+            self._fail("No playable node on the Portal del Caos map", img)
+        cards = []
+        for node in nodes:
+            self.device.tap(*node)
+            img, texts = self._capture_change(lambda t: parse_chaos_card(t) is not None)
+            card = parse_chaos_card(texts)
+            if card is None:
+                self._fail("A Portal del Caos node did not open its card", img)
+            if card.start:
+                cards.append((card, node))
+            if len(nodes) > 1:  # read every card of a fork first
+                self._close_chaos_card(img)
+        if not cards:
+            self._fail("No Portal del Caos node can be started", img)
+        card, node = min(cards, key=lambda c: c[0].intensity)
+        if len(nodes) > 1:
+            self.device.tap(*node)
+            self._capture_change(lambda t: parse_chaos_card(t) is not None)
+        if energy is None or card.cost is None or energy < card.cost:
+            log.info("Portal del Caos: energy %s, a node costs %s: nothing to play", energy, card.cost)
+            self._close_chaos_card(self._capture()[0])
+            return False
+        log.info("Portal del Caos: starting a node (intensity %s, energy %d, cost %d)",
+                 labels.CHAOS_INTENSITIES[card.intensity].variants[0], energy, card.cost)
+        self._press_start(card.start, Mode.NORMAL)
+        return True
+
+    def chaos_energy(self) -> int | None:
+        """The Portal del Caos's own energy (its map is opened to read it)."""
+        return chaos_energy(self._open_chaos()[1])
+
+    def _open_chaos(self) -> tuple:
+        """The Portal del Caos node map: lobby → World Map → the portal. Reward popups on the way are
+        claimed. Raises ChaosUnavailable when the account has no way in."""
+        img, texts = self._capture()
+        if chaos_map(texts):
+            return img, texts
+        lobby = self.go_to_lobby()
+        if lobby.map_button is None:
+            lobby = self._lobby_until(lambda lobby: lobby.map_button is not None)
+        if lobby.map_button is None:
+            self._fail("There is no World Map on this account", self._capture()[0], ChaosUnavailable)
+        self._tap_text(lobby.map_button)
+        img, texts = self._capture_change(lambda t: parse_world_map(t) is not None)
+        portal = (parse_world_map(texts) or {}).get(config.CHAOS)
+        if portal is None:
+            self._fail("The Portal del Caos is not on the World Map", img, ChaosUnavailable)
+        self._tap_text(portal)
+        deadline = time.monotonic() + config.CHANGE_TIMEOUT + LEVEL_LOAD_TIMEOUT
+        while time.monotonic() < deadline:
+            img, texts = self._capture()
+            if chaos_map(texts):
+                return img, texts
+            if away := find(texts, labels.TAP_TO_CLAIM) or popup_close(texts):
+                self._tap_text(away)
+            elif card := close_button(img) if parse_chaos_card(texts) else None:  # a card left open
+                self.device.tap(*card)
+            time.sleep(config.POLL_INTERVAL)
+        if parse_world_map(texts) is not None:  # a locked portal leaves the map open
+            self._fail("The Portal del Caos is locked", img, ChaosUnavailable)
+        self._fail("The Portal del Caos map did not open", img)
+
+    def _close_chaos_card(self, img) -> None:
+        close = close_button(img)
+        if close is None:
+            self._fail("The Portal del Caos node card has no ✕", img)
+        self.device.tap(*close)
+        self._capture_change(chaos_map)
 
     def level_in_progress(self) -> bool:
         """A level is on screen: the bot was stopped or restarted mid-level while the game kept running

@@ -49,12 +49,17 @@ PATROL = _l("patrulla", "patrol")                    # also used to detect the l
 STARS_BUTTON = _l("de estrellas", "challenge")       # "Desafío de Estrellas" / "Star Challenge"
 ELITE_ON = _l("activado", "on")                      # exact
 ELITE_OFF = _l("apagado", "off")                     # exact
-START_NORMAL = _l("inicio", "start")                 # exact; also the elite dialog's start button
+START_NORMAL = _l("inicio", "start")                 # exact; also the elite dialog's and the chaos node card's start button
 START_ELITE = _l("listo", "ready")                   # exact
 LOADING = _l("cargando")
 POPUP_CLOSE = _l("para cerrar", "to close")          # "Toca (en cualquier lugar) para cerrar" / "Tap anywhere to close"
 WORLD_MAP_BUTTON = _l("mundial", ("world map", "world"))  # lobby "Mapa / Mundial" compass, left of the chapter chest; en guessed
 WORLD_MAP_TITLE = _l("mapa mundial", "world map")    # the map screen: one island per world (name + progress %); en guessed
+# Portal del Caos (seen 2026-12-14, Beta): a roguelite world with its own map of level nodes and its own energy.
+CHAOS_PORTAL = _l("portal del caos", "chaos portal")  # exact; its island label on the World Map; en guessed
+CHAOS_TITLE = _l("reino del caos", "chaos realm")     # the node map: "Reino del Caos Beta"; en guessed
+CHAOS_INTENSITY = _l("intensidad", "intensity")       # node card: "Intensidad: Normal" / "Muy Caótico"; en guessed
+CHAOS_INTENSITIES = (_l("normal", "normal"), _l("caotico", "chaotic"), _l("muy", "very"))  # easiest first: "Normal" < "Caótico" < "Muy Caótico"
 LOBBY_TAB = _l("aventura", "adventure")              # exact; footer tab label, dimmed under lobby popups
 MODES_BUTTON = _l("modos", "modes")                  # exact; lobby bottom-right (OCR often garbles it)
 
@@ -175,6 +180,19 @@ GUILD_HALL_LOWER = _l("gremio", "guild hall")       # exact; its second line (th
 DONATE = _l("donar", "donate")                       # exact; guild hall bottom button; en (?)
 DONATION_TITLE = _l("donacion de gremio", "guild donation")  # donation popup; en (?)
 RAID_BOSS = _l("incursion", "raid boss")            # guild map; Spanish wraps "Jefe de / Incursión"
+# Guild voyages (seen 2026-12-14, Spanish only; en guessed): the guild map's "Viajes" harbour. Tab "Viaje": send
+# your ships (3 a day) and collect them when back; tab "Saqueo": plunder rival guilds' ships (2 a day).
+VOYAGES = _l("viajes", "voyages")                     # exact; guild map label, and the harbour screen title
+VOYAGES_LEFT = _l("viajes restantes hoy", "voyages left today")  # "Viajes restantes hoy: 0/3"
+VOYAGE_COLLECT = _l("recolectar", "collect")          # exact; a ship back: "Llegó - listo para recolectar"
+PLUNDER = _l("saqueo", "plunder")                     # exact; the bottom tab, and the button of a rival ship's panel
+PLUNDER_TITLE = _l("barcos rivales", "rival ships")   # the plunder tab's title
+PLUNDER_ATTEMPTS = _l("intentos restantes hoy", "attempts left today")  # "Intentos restantes hoy: 0/2"
+PLUNDER_SHIP = _l("barco de", "ship of")              # panel header "Barco de biff · llega en 5m 7s"
+PLUNDERED = _l("saqueado", "plundered")               # "Saqueado 0/2": a ship can be plundered twice
+# Ship tiers, best first (the sail colour: yellow, purple, blue, green, white). "Legendario" not seen yet.
+SHIP_TIERS = (_l(("mitico", "mitica"), "mythic"), _l(("legendario", "legendaria"), "legendary"), _l(("epico", "epica"), "epic"),
+              _l(("raro", "rara"), "rare"), _l("superior", ("superior", "uncommon")), _l("comun", "common"))
 RAID_TITLE = _l("asalto de gremio", "guild raid")
 RAID_ATTEMPTS = _l("intentos diarios", "daily attempts left")  # "Daily Attempts Left: 1" (?)
 LEARN_SKILLS = _l("aprender habilidades", "learn skills")  # raid skill pick: "Learn Skills (0/2)"; not just "aprender" (the prompt has it)

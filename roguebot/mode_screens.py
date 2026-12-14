@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 
 from roguebot import config, labels as L
-from roguebot.vision import Ocr, Text, find, match_template, matches
+from roguebot.vision import Ocr, Text, color_spots, find, match_template, matches
 
 _BACK_ARROW = cv2.imread(str(Path(__file__).parent / "templates" / "back_arrow.png"))
 _POWER_RE = re.compile(r"^(\d+(?:[.,]\d+)?)\s*([kmb]?)$")
@@ -407,3 +407,108 @@ def parse_fight_result(texts: list[Text]) -> FightResult | None:
     if find(texts, L.DEFEAT):
         return FightResult(False, button)
     return None
+
+
+# --- Guild voyages ---------------------------------------------------------------------
+
+_COUNT_RE = re.compile(r"(\d+)\s*/\s*(\d+)\s*$")
+_SHIP_ARRIVAL_RE = re.compile(r"[il1]lega|arriv")  # "Barco de biff · llega en 5m" (OCR: "Ilega")
+
+
+def _count(text: Text | None) -> tuple[int, int] | None:
+    """ "Viajes restantes hoy: 0/3" -> (0, 3)."""
+    m = _COUNT_RE.search(text.norm) if text else None
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def voyages_label(texts: list[Text]) -> Text | None:
+    """The guild map's "Viajes"/"Voyages" harbour label (bottom left, under the guild buildings)."""
+    return next((t for t in texts if matches(t, L.VOYAGES, exact=True) and t.center[1] > 1800), None)
+
+
+@dataclass(frozen=True)
+class VoyageScreen:
+    voyages_left: int | None  # "Viajes restantes hoy: N/3" (sending ships)
+    collect: Text | None      # "Recolectar": a ship is back with its rewards
+    plunder_tab: Text | None  # bottom tab "Saqueo"
+
+
+def parse_voyages(texts: list[Text]) -> VoyageScreen | None:
+    """The harbour's "Viaje" tab: our docks, a ship back to collect, the voyages left today."""
+    left = find(texts, L.VOYAGES_LEFT)
+    if not left:
+        return None
+    count = _count(left)
+    return VoyageScreen(count[0] if count else None, find(texts, L.VOYAGE_COLLECT, exact=True), plunder_tab(texts))
+
+
+def plunder_tab(texts: list[Text]) -> Text | None:
+    return next((t for t in texts if matches(t, L.PLUNDER, exact=True) and t.center[1] > config.PLUNDER_PANEL_Y[1]), None)
+
+
+@dataclass(frozen=True)
+class Ship:
+    name: str                # its panel header without the arrival time ("barco de biff"), for the log
+    tier: int | None         # index in L.SHIP_TIERS (0 = best); None if not read
+    power: int | None        # the defender's power
+    plundered: bool          # "Saqueado 2/2": no plunder left on it
+    button: Text | None      # the panel's "Saqueo" (it says "No quedan intentos" under it at 0 attempts)
+
+    @property
+    def id(self) -> tuple:
+        """Tells the ships apart while stepping through them: OCR reads tier and power more steadily than names."""
+        return self.tier, self.power
+
+
+@dataclass(frozen=True)
+class PlunderScreen:
+    attempts: int | None     # "Intentos restantes hoy: N/2"
+    ship: Ship | None        # the selected ship's panel; None until a ship is tapped
+    free_refresh: Text | None  # "Recarga Gratis": new rival ships, free
+
+
+def _ship_tier(t: Text) -> int | None:
+    return next((i for i, tier in enumerate(L.SHIP_TIERS) if matches(t, tier, exact=True)), None)
+
+
+def parse_plunder(texts: list[Text], img: np.ndarray | None = None, ocr: Ocr | None = None) -> PlunderScreen | None:
+    """The harbour's "Saqueo" tab ("Barcos Rivales"). With `img` and `ocr`, a defender power that
+    full-frame OCR misses is read again from a crop."""
+    if not find(texts, L.PLUNDER_TITLE):
+        return None
+    count = _count(find(texts, L.PLUNDER_ATTEMPTS))
+    panel = [t for t in texts if config.PLUNDER_PANEL_Y[0] < t.center[1] < config.PLUNDER_PANEL_Y[1]]
+    header = find(panel, L.PLUNDER_SHIP)
+    ship = None
+    if header:
+        name = re.sub(r"[^a-z0-9#]+$", "", _SHIP_ARRIVAL_RE.split(header.norm)[0])
+        tier = next((r for t in panel if (r := _ship_tier(t)) is not None), None)
+        x0, y0, x1, y1 = config.PLUNDER_POWER_REGION
+        power = next((p for t in panel if x0 < t.center[0] < x1 and y0 < t.center[1] < y1
+                      and (p := parse_power(t.norm)) is not None), None)
+        if power is None and ocr is not None:
+            power = next((p for t in ocr.read(img, config.PLUNDER_POWER_REGION) if (p := parse_power(t.norm)) is not None), None)
+        done = _count(find(panel, L.PLUNDERED))
+        ship = Ship(name, tier, power, done is not None and done[0] >= done[1], find(panel, L.PLUNDER, exact=True))
+    return PlunderScreen(count[0] if count else None, ship, find(texts, L.FREE_REFRESH))
+
+
+def ship_spots(img: np.ndarray) -> list[tuple[int, int]]:
+    """Rival ships on the plunder tab's sea (unlabeled: found by their wooden hulls), best match first."""
+    return color_spots(img, config.PLUNDER_SEA_Y, config.PLUNDER_HULL_HSV, config.PLUNDER_HULL_CELLS,
+                       config.PLUNDER_HULL_MIN, config.PLUNDER_HULL_GAP)
+
+
+def pick_ship(own_power: int, ships: list[Ship]) -> int | None:
+    """The ship to plunder: the best tier whose defender is weaker than us and that can still be
+    plundered; the weakest defender among the same tier. None if no ship qualifies."""
+    ok = [i for i, s in enumerate(ships) if s.power is not None and s.power < own_power and not s.plundered
+          and s.tier is not None]
+    return min(ok, key=lambda i: (ships[i].tier, ships[i].power), default=None)
+
+
+def parse_own_power(texts: list[Text]) -> int | None:
+    """Our power in the lobby, top-left under the name ("262,9m")."""
+    x0, y0, x1, y1 = config.LOBBY_POWER_REGION
+    return next((p for t in texts if x0 < t.center[0] < x1 and y0 < t.center[1] < y1
+                 and (p := parse_power(t.norm)) is not None), None)
