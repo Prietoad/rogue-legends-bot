@@ -176,11 +176,15 @@ object Config {
     const val MODE_FIGHT_TIMEOUT = 240.0
     // Portal del Caos node map: the node to play next glows blue; its card shows "Intensidad" and "Inicio" ⚡cost
     val CHAOS_ENERGY_X = 1200..1440
-    val CHAOS_GLOW_HSV = intArrayOf(95, 100, 150) to intArrayOf(112, 255, 255)
+    // A playable node's aura takes its ring's colour: blue (cyan "Normal" node), purple (magenta "Caótico" node), red (boss),
+    // each with the aura px it needs (purple path lines reach ~2000)
+    val CHAOS_GLOWS = listOf((intArrayOf(95, 100, 150) to intArrayOf(112, 255, 255)) to 1500,
+        (intArrayOf(125, 40, 230) to intArrayOf(160, 200, 255)) to 2800,
+        (intArrayOf(160, 60, 180) to intArrayOf(180, 230, 255)) to 800)  // the depth's boss: red-pink
+    const val CHAOS_NODE_STILL = 20  // px a node may move between two frames and count as settled
     const val CHAOS_GLOW_CELLS = 9
-    const val CHAOS_GLOW_MIN = 1500
     const val CHAOS_NODE_GAP = 300
-    val CHAOS_MAP_Y = 280 to 2350
+    val CHAOS_MAP_Y = 490 to 2330  // below the purple rank banner, above the bottom buttons
     val CHAOS_COST_ABOVE_START = 20 to 110
     const val CHAOS_MIN_ENERGY = 10
     const val MAX_MODE_ACTIONS = 40

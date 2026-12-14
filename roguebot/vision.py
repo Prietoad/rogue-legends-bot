@@ -90,10 +90,11 @@ COLOR_CELL = 40  # color_spots: px per grid cell; every 2nd pixel of each row an
 
 def color_spots(img: np.ndarray, y_range: tuple[int, int], hsv_range: tuple[tuple, tuple], cells: int,
                 min_count: int, min_gap: int) -> list[tuple[int, int]]:
-    """Centers of the squares of `cells` x `cells` grid cells holding the most pixels in the HSV range
-    (OpenCV's 8-bit HSV), best first, each holding at least `min_count` of the counted pixels and more
-    than `min_gap` px away (x or y) from a better one. For unlabeled things found by colour (ships, a
-    glowing map node). Plain loops over a coarse grid, so the phone port gives the same results."""
+    """The squares of `cells` x `cells` grid cells holding the most pixels in the HSV range (OpenCV's 8-bit
+    HSV), best first, each holding at least `min_count` of the counted pixels; each given as the centroid of
+    those pixels (by cell), more than `min_gap` px away (x or y) from a better one. For unlabeled things found
+    by colour (ships, a glowing map node). Plain loops over a coarse grid, so the phone port gives the same
+    results."""
     y0, y1 = y_range
     lo, hi = hsv_range
     mask = (cv2.inRange(cv2.cvtColor(img[y0:y1], cv2.COLOR_BGR2HSV), lo, hi) > 0)[::2, ::2]
@@ -107,7 +108,9 @@ def color_spots(img: np.ndarray, y_range: tuple[int, int], hsv_range: tuple[tupl
     for count, i, j in sums:
         if count < min_count:
             break
-        x, y = j * COLOR_CELL + cells * COLOR_CELL // 2, y0 + i * COLOR_CELL + cells * COLOR_CELL // 2
+        window = grid[i:i + cells, j:j + cells]
+        x = sum(int(window[:, dj].sum()) * ((j + dj) * COLOR_CELL + COLOR_CELL // 2) for dj in range(cells)) // count
+        y = y0 + sum(int(window[di].sum()) * ((i + di) * COLOR_CELL + COLOR_CELL // 2) for di in range(cells)) // count
         if all(abs(x - sx) > min_gap or abs(y - sy) > min_gap for sx, sy in spots):
             spots.append((x, y))
     return spots

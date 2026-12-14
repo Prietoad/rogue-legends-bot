@@ -131,9 +131,9 @@ fun hsv(r: Int, g: Int, b: Int): IntArray {
 const val COLOR_CELL = 40  // colorSpots: px per grid cell; every 2nd pixel of each row and column is counted
 
 /**
- * Port of vision.color_spots: centers of the squares of `cells` x `cells` grid cells holding the most pixels in
- * the HSV range (OpenCV's 8-bit HSV), best first, each holding at least `minCount` counted pixels and more than
- * `minGap` px away (x or y) from a better one. For unlabeled things found by colour (ships, a glowing map node).
+ * Port of vision.color_spots: the squares of `cells` x `cells` grid cells holding the most pixels in the HSV range
+ * (OpenCV's 8-bit HSV), best first, each holding at least `minCount` counted pixels; each given as the centroid of
+ * those pixels (by cell), more than `minGap` px away (x or y) from a better one. For unlabeled things found by colour (ships, a glowing map node).
  */
 fun colorSpots(img: Frame, yRange: Pair<Int, Int>, hsvRange: Pair<IntArray, IntArray>, cells: Int,
                minCount: Int, minGap: Int): List<P> {
@@ -159,7 +159,12 @@ fun colorSpots(img: Frame, yRange: Pair<Int, Int>, hsvRange: Pair<IntArray, IntA
     val spots = ArrayList<P>()
     for (s in sums) {
         if (s.count < minCount) break
-        val x = s.j * COLOR_CELL + cells * COLOR_CELL / 2; val y = y0 + s.i * COLOR_CELL + cells * COLOR_CELL / 2
+        var sx = 0L; var sy = 0L  // the centroid of the counted pixels, by cell
+        for (di in 0 until cells) for (dj in 0 until cells) {
+            val n = grid[s.i + di][s.j + dj]
+            sx += n.toLong() * ((s.j + dj) * COLOR_CELL + COLOR_CELL / 2); sy += n.toLong() * ((s.i + di) * COLOR_CELL + COLOR_CELL / 2)
+        }
+        val x = (sx / s.count).toInt(); val y = y0 + (sy / s.count).toInt()
         if (spots.all { kotlin.math.abs(x - it.x) > minGap || kotlin.math.abs(y - it.y) > minGap }) spots.add(P(x, y))
     }
     return spots

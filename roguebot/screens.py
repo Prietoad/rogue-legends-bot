@@ -86,8 +86,10 @@ def parse_world_map(texts: list[Text]) -> dict[str, Text] | None:
 # --- Portal del Caos --------------------------------------------------------------------
 
 def chaos_map(texts: list[Text]) -> bool:
-    """The Portal del Caos node map ("Reino del Caos"), with no node card open."""
-    return bool(find(texts, L.CHAOS_TITLE)) and not find(texts, L.CHAOS_INTENSITY)
+    """The Portal del Caos node map ("Reino del Caos"), with no node card open, loaded (while "Cargando..."
+    shows over it, its title is there but no node is drawn yet)."""
+    return bool(find(texts, L.CHAOS_TITLE) and find(texts, L.CHAOS_DEPTH)) and not find(texts, L.CHAOS_CARD) \
+        and not is_loading(texts)
 
 
 def chaos_energy(texts: list[Text]) -> int | None:
@@ -100,29 +102,36 @@ def chaos_energy(texts: list[Text]) -> int | None:
 
 
 def chaos_nodes(img: np.ndarray) -> list[tuple[int, int]]:
-    """The nodes that can be played next: they glow blue (unlabeled, found by colour). Only on the map
-    with no card open (the cards' pictures are blue too)."""
-    return color_spots(img, config.CHAOS_MAP_Y, config.CHAOS_GLOW_HSV, config.CHAOS_GLOW_CELLS,
-                       config.CHAOS_GLOW_MIN, config.CHAOS_NODE_GAP)
+    """The nodes that can be played next: they glow (unlabeled, found by colour, `CHAOS_GLOWS`). Only on
+    the map with no card open (the cards' pictures have those colours too)."""
+    nodes: list[tuple[int, int]] = []
+    for glow, min_count in config.CHAOS_GLOWS:
+        for x, y in color_spots(img, config.CHAOS_MAP_Y, glow, config.CHAOS_GLOW_CELLS, min_count,
+                                config.CHAOS_NODE_GAP):
+            if all(abs(x - nx) > config.CHAOS_NODE_GAP or abs(y - ny) > config.CHAOS_NODE_GAP for nx, ny in nodes):
+                nodes.append((x, y))
+    return nodes
 
 
 @dataclass(frozen=True)
 class ChaosCard:
     """A node's card: level name, "Intensidad", modifiers, rewards, "Inicio" with its ⚡ cost."""
-    intensity: int          # index in L.CHAOS_INTENSITIES: 0 = Normal (easiest)
+    intensity: int          # index in L.CHAOS_INTENSITIES: 0 = Normal (easiest); len(...) = the depth's boss
     start: Text | None      # None: the node can't be played (not reached yet)
     cost: int | None
 
 
 def parse_chaos_card(texts: list[Text]) -> ChaosCard | None:
-    label = find(texts, L.CHAOS_INTENSITY)
-    if not (label and find(texts, L.CHAOS_TITLE)):
+    if not (find(texts, L.CHAOS_CARD) and find(texts, L.CHAOS_TITLE)):
         return None
-    # "Intensidad: Muy" + "Caótico" on the next line
-    words = " ".join(t.norm for t in texts if t is label or (0 < t.center[1] - label.center[1] < 70
-                                                               and abs(t.center[0] - label.center[0]) < 250))
-    intensity = max((i for i, level in enumerate(L.CHAOS_INTENSITIES) if any(v in words for v in level.variants)),
-                    default=0)
+    label = find(texts, L.CHAOS_INTENSITY)
+    if label:  # "Intensidad: Muy" + "Caótico" on the next line
+        words = " ".join(t.norm for t in texts if t is label or (0 < t.center[1] - label.center[1] < 70
+                                                                   and abs(t.center[0] - label.center[0]) < 250))
+        intensity = max((i for i, level in enumerate(L.CHAOS_INTENSITIES) if any(v in words for v in level.variants)),
+                        default=0)
+    else:  # the depth's boss: its name, no intensity (seen: "Goblin Ogre")
+        intensity = len(L.CHAOS_INTENSITIES)
     start = find(texts, L.START_NORMAL, exact=True)
     lo, hi = config.CHAOS_COST_ABOVE_START
     cost = next((int(t.norm) for t in texts if start and t.norm.isdigit() and lo < start.center[1] - t.center[1] < hi
@@ -331,7 +340,7 @@ def _counter(texts: list[Text], prefix: L.Label) -> int | None:
     """Value N of a "<prefix> N / M" text, e.g. the fight round or the dice duel score."""
     for t in texts:
         m = _COUNTER_RE.match(t.norm)
-        if m and m.group(1).strip() in prefix.variants:
+        if m and m.group(1).strip(" :") in prefix.variants:  # the Chaos boss fight: "Ronda: 3/30"
             return int(m.group(2))
     return None
 

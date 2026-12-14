@@ -61,7 +61,8 @@ object Screens {
     // --- Portal del Caos ---
 
     /** The Portal del Caos node map ("Reino del Caos"), with no node card open. */
-    fun chaosMap(texts: List<Text>): Boolean = find(texts, L.CHAOS_TITLE) != null && find(texts, L.CHAOS_INTENSITY) == null
+    fun chaosMap(texts: List<Text>): Boolean =  // not while "Cargando..." shows over it (no nodes drawn yet)
+        find(texts, L.CHAOS_TITLE) != null && find(texts, L.CHAOS_DEPTH) != null && find(texts, L.CHAOS_CARD) == null && !isLoading(texts)
 
     /** The portal's own energy, top-right "35/30" (it can be above the max). */
     fun chaosEnergy(texts: List<Text>): Int? = texts.firstNotNullOfOrNull { t ->
@@ -69,20 +70,29 @@ object Screens {
         if (m != null && t.center.y < Config.TOP_BAR_MAX_Y && t.center.x in Config.CHAOS_ENERGY_X) m.groupValues[1].toInt() else null
     }
 
-    /** The nodes that can be played next: they glow blue. Only on the map with no card open. */
-    fun chaosNodes(img: Frame): List<P> = colorSpots(img, Config.CHAOS_MAP_Y, Config.CHAOS_GLOW_HSV,
-        Config.CHAOS_GLOW_CELLS, Config.CHAOS_GLOW_MIN, Config.CHAOS_NODE_GAP)
+    /** The nodes that can be played next: they glow (Config.CHAOS_GLOWS). Only on the map with no card open. */
+    fun chaosNodes(img: Frame): List<P> {
+        val nodes = ArrayList<P>()
+        for ((glow, minCount) in Config.CHAOS_GLOWS) for (p in colorSpots(img, Config.CHAOS_MAP_Y, glow, Config.CHAOS_GLOW_CELLS,
+                minCount, Config.CHAOS_NODE_GAP)) {
+            if (nodes.all { kotlin.math.abs(p.x - it.x) > Config.CHAOS_NODE_GAP || kotlin.math.abs(p.y - it.y) > Config.CHAOS_NODE_GAP }) nodes.add(p)
+        }
+        return nodes
+    }
 
-    /** A node's card. intensity: index in L.CHAOS_INTENSITIES (0 = Normal, easiest); start null: not reachable yet. */
+    /** A node's card. intensity: index in L.CHAOS_INTENSITIES (0 = Normal, easiest; its size = the depth's boss);
+     *  start null: not reachable yet. */
     data class ChaosCard(val intensity: Int, val start: Text?, val cost: Int?)
 
     fun parseChaosCard(texts: List<Text>): ChaosCard? {
-        val label = find(texts, L.CHAOS_INTENSITY) ?: return null
-        if (find(texts, L.CHAOS_TITLE) == null) return null
-        // "Intensidad: Muy" + "Caótico" on the next line
-        val words = texts.filter { it === label || (it.center.y - label.center.y in 1 until 70 && kotlin.math.abs(it.center.x - label.center.x) < 250) }
-            .joinToString(" ") { it.norm }
-        val intensity = L.CHAOS_INTENSITIES.indices.filter { i -> L.CHAOS_INTENSITIES[i].variants.any { it in words } }.maxOrNull() ?: 0
+        if (find(texts, L.CHAOS_CARD) == null || find(texts, L.CHAOS_TITLE) == null) return null
+        val label = find(texts, L.CHAOS_INTENSITY)
+        val intensity = if (label == null) L.CHAOS_INTENSITIES.size else {  // no intensity: the depth's boss
+            // "Intensidad: Muy" + "Caótico" on the next line
+            val words = texts.filter { it === label || (it.center.y - label.center.y in 1 until 70 && kotlin.math.abs(it.center.x - label.center.x) < 250) }
+                .joinToString(" ") { it.norm }
+            L.CHAOS_INTENSITIES.indices.filter { i -> L.CHAOS_INTENSITIES[i].variants.any { it in words } }.maxOrNull() ?: 0
+        }
         val start = find(texts, L.START_NORMAL, exact = true)
         val (lo, hi) = Config.CHAOS_COST_ABOVE_START
         val cost = if (start == null) null else texts.firstOrNull {
@@ -200,7 +210,7 @@ object Screens {
 
     fun counter(texts: List<Text>, prefix: Label): Int? = texts.firstNotNullOfOrNull { t ->
         val m = COUNTER_RE.find(t.norm)
-        if (m != null && m.groupValues[1].trim() in prefix.variants) m.groupValues[2].toInt() else null
+        if (m != null && m.groupValues[1].trim(' ', ':') in prefix.variants) m.groupValues[2].toInt() else null
     }
 
     fun diceReady(img: Frame): Boolean {

@@ -48,6 +48,8 @@ object L {
     val CHAOS_PORTAL = l("portal del caos", "chaos portal")  // exact; its island label on the World Map; en guessed
     val CHAOS_TITLE = l("reino del caos", "chaos realm")
     val CHAOS_INTENSITY = l("intensidad", "intensity")
+    val CHAOS_DEPTH = l("profundidad del caos", "chaos depth")  // node map only (not the Chaos shop)
+    val CHAOS_CARD = l("modificadores del portal", "portal modifiers")  // on every node card, the boss's too
     val CHAOS_INTENSITIES = listOf(l("normal", "normal"), l("caotico", "chaotic"), l("muy", "very"))  // easiest first
     val LOBBY_TAB = l("aventura", "adventure")  // exact; footer tab label, dimmed under lobby popups
     val MODES_BUTTON = l("modos", "modes")      // exact; lobby bottom-right (OCR often garbles it)

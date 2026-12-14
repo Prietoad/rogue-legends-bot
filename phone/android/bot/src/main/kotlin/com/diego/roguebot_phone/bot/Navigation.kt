@@ -464,8 +464,8 @@ open class Navigator(
     fun startChaos(): Boolean {
         var (img, texts) = openChaos()
         val energy = Screens.chaosEnergy(texts)
-        val nodes = Screens.chaosNodes(img)
-        if (nodes.isEmpty()) fail("No playable node on the Portal del Caos map", img)
+        val nodes = settledNodes(img)
+        if (nodes.isEmpty()) fail("No playable node on the Portal del Caos map", img, ::ChaosUnavailable)  // an unknown glow: no restart loop
         val cards = ArrayList<Pair<Screens.ChaosCard, P>>()
         for (node in nodes) {
             device.tap(node)
@@ -486,9 +486,26 @@ open class Navigator(
             closeChaosCard(capture().first)
             return false
         }
-        Log.info("Portal del Caos: starting a node (intensity ${L.CHAOS_INTENSITIES[card.intensity].variants[0]}, energy $energy, cost ${card.cost})")
+        val name = L.CHAOS_INTENSITIES.getOrNull(card.intensity)?.variants?.get(0) ?: "boss"
+        Log.info("Portal del Caos: starting a node (intensity $name, energy $energy, cost ${card.cost})")
         pressStart(card.start!!, Mode.NORMAL)
         return true
+    }
+
+    /** The glowing nodes once two frames in a row agree: back from a node, the map zooms in for a moment. */
+    internal open fun settledNodes(img0: Frame): List<P> {
+        var nodes = Screens.chaosNodes(img0)
+        val deadline = clock.now() + Config.CHANGE_TIMEOUT
+        while (clock.now() < deadline) {
+            val (img, texts) = capture()
+            val again = if (Screens.chaosMap(texts)) Screens.chaosNodes(img) else emptyList()
+            if (again.isNotEmpty() && again.size == nodes.size && again.zip(nodes).all { (a, b) ->
+                    kotlin.math.abs(a.x - b.x) <= Config.CHAOS_NODE_STILL && kotlin.math.abs(a.y - b.y) <= Config.CHAOS_NODE_STILL })
+                return again
+            nodes = again
+            clock.sleep(Config.POLL_INTERVAL)
+        }
+        return nodes
     }
 
     /** The Portal del Caos's own energy (its map is opened to read it). */

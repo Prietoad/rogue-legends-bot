@@ -101,12 +101,13 @@ class WorldsTest {
 
     // --- Portal del Caos ---
 
-    private val chaosMap = listOf(t("Reino del Caos Beta", 252, 59, 770, 121), t("45/30", 1280, 61, 1407, 107))
+    private val chaosMap = listOf(t("Reino del Caos Beta", 252, 59, 770, 121), t("45/30", 1280, 61, 1407, 107),
+        t("Profundidad del Caos: 1", 516, 197, 1081, 256))
 
     private fun chaosCard(intensity: String, start: Boolean = true): List<Text> {
         val words = if (intensity == "normal") listOf(t("Intensidad: Normal", 541, 713, 901, 756))
         else listOf(t("Intensidad: Muy", 590, 695, 848, 738), t("Caótico", 658, 732, 781, 774))
-        return chaosMap + words + (if (start) listOf(t("10", 721, 1967, 801, 2032), t("Inicio", 644, 2025, 792, 2089)) else emptyList())
+        return chaosMap + words + t("Modificadores del Portal:", 448, 803, 990, 854) + (if (start) listOf(t("10", 721, 1967, 801, 2032), t("Inicio", 644, 2025, 792, 2089)) else emptyList())
     }
 
     /** The node map with glowing nodes (small blue squares: a bigger one counts as several nodes) at the given centers. */
@@ -114,9 +115,11 @@ class WorldsTest {
 
     private val cardImg by lazy { Canvas().paste(template("close_x.png"), 720, 2293).frame }
 
-    private class ChaosNav(device: Device, clock: Clock, private val script: Script) : Navigator(device, FakeOcr(), clock = clock) {
+    private open class ChaosNav(device: Device, clock: Clock, private val script: Script) : Navigator(device, FakeOcr(), clock = clock) {
         val started = ArrayList<P>()
+        var settle = false  // settledNodes is tested on its own
         override fun capture() = script.next()
+        override fun settledNodes(img0: Frame): List<P> = if (settle) super.settledNodes(img0) else Screens.chaosNodes(img0)
         override fun pressStart(button0: Text, mode: Mode) { started.add(button0.center) }
     }
 
@@ -162,7 +165,7 @@ class WorldsTest {
     @Test
     fun chaosWithoutEnergyStartsNothing() {
         val map = glow(P(240, 820))
-        val poor = listOf(chaosMap[0], t("5/30", 1280, 61, 1407, 107))
+        val poor = listOf(chaosMap[0], t("5/30", 1280, 61, 1407, 107), chaosMap[2])
         val (n, device) = chaos(map to poor, cardImg to chaosCard("normal"), cardImg to chaosCard("normal"), map to poor)
         assertFalse(n.startChaos())
         assertEquals(emptyList<P>(), n.started)
@@ -178,6 +181,19 @@ class WorldsTest {
             cardImg to chaosCard("normal"))
         assertTrue(n.startChaos())
         assertEquals(listOf(mapButton.center, this.map[3].center) + Screens.chaosNodes(map), device.taps)
+    }
+
+    @Test
+    fun chaosNodesWaitForTheMapToStopZooming() {
+        val (n, _) = chaos(glow(P(300, 900)) to chaosMap, glow(P(240, 820)) to chaosMap, glow(P(241, 821)) to chaosMap)
+        n.settle = true
+        assertEquals(Screens.chaosNodes(glow(P(241, 821))), n.settledNodes(glow(P(400, 1200))))
+    }
+
+    @Test
+    fun chaosMapWithoutAKnownGlowIsNoRestart() {
+        val (n, _) = chaos(Frame.blank() to chaosMap)
+        assertThrows(ChaosUnavailable::class.java) { n.startChaos() }
     }
 
     @Test

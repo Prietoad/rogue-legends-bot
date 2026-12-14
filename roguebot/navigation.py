@@ -153,9 +153,10 @@ class Navigator:
         the lowest "Intensidad" is played, so runs go further). False, with nothing started, when the
         portal's own energy can't pay the node."""
         img, texts = self._open_chaos()
-        energy, nodes = chaos_energy(texts), chaos_nodes(img)
+        energy, nodes = chaos_energy(texts), self._settled_nodes(img)
         if not nodes:
-            self._fail("No playable node on the Portal del Caos map", img)
+            # A glow colour the bot does not know yet: never a restart loop (the map stays the same)
+            self._fail("No playable node on the Portal del Caos map", img, ChaosUnavailable)
         cards = []
         for node in nodes:
             self.device.tap(*node)
@@ -178,9 +179,26 @@ class Navigator:
             self._close_chaos_card(self._capture()[0])
             return False
         log.info("Portal del Caos: starting a node (intensity %s, energy %d, cost %d)",
-                 labels.CHAOS_INTENSITIES[card.intensity].variants[0], energy, card.cost)
+                 labels.CHAOS_INTENSITIES[card.intensity].variants[0] if card.intensity < len(labels.CHAOS_INTENSITIES)
+                 else "boss", energy, card.cost)
         self._press_start(card.start, Mode.NORMAL)
         return True
+
+    def _settled_nodes(self, img) -> list[tuple[int, int]]:
+        """The glowing nodes once two frames in a row agree: back from a node, the map zooms in for a moment
+        (seen 2026-12-14: a node tapped mid-zoom was the avatar by then)."""
+        nodes = chaos_nodes(img)
+        deadline = time.monotonic() + config.CHANGE_TIMEOUT
+        while time.monotonic() < deadline:
+            img, texts = self._capture()
+            again = chaos_nodes(img) if chaos_map(texts) else []
+            if again and len(again) == len(nodes) and all(
+                    abs(x - a) <= config.CHAOS_NODE_STILL and abs(y - b) <= config.CHAOS_NODE_STILL
+                    for (x, y), (a, b) in zip(nodes, again)):
+                return again
+            nodes = again
+            time.sleep(config.POLL_INTERVAL)
+        return nodes
 
     def chaos_energy(self) -> int | None:
         """The Portal del Caos's own energy (its map is opened to read it)."""

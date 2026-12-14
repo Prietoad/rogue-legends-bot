@@ -629,6 +629,16 @@
   "description": "Lanza 2 Descargas después de usar tu Definitiva.",
   "auto": true
  },
+ "descargaestatica": {
+  "name": "Descarga Estática",
+  "lang": "es",
+  "rarity": "mythic",
+  "damage_type": "lightning",
+  "nature": "magic",
+  "role": "damage",
+  "description": "Cada 15 Descargas, lanza Descarga Estática, infligiendo Daño de rayo a todos los enemigos y aturdiêndolos durante 1 turno.",
+  "auto": true
+ },
  "descargarepetida": {
   "name": "DescargaRepetida",
   "lang": "es",
@@ -1079,6 +1089,16 @@
   "description": "When you use your Ultimate, trigger Fester, dealing bonus damage that scales with the amount of Poison stacks the enemy has.",
   "auto": true
  },
+ "festin": {
+  "name": "Festin",
+  "lang": "es",
+  "rarity": "legendary",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "support",
+  "description": "Cada vez que derrotas a un enemigo, tu HP máx. aumenta en +2% durante el resto de la partida actual.",
+  "auto": true
+ },
  "firemastery": {
   "name": "Fire Mastery",
   "lang": "en",
@@ -1137,6 +1157,16 @@
   "nature": "magic",
   "role": "damage",
   "description": "At the start of battle cast 3 Bolts.",
+  "auto": true
+ },
+ "fortachonlv": {
+  "name": "Fortachon Lv.2",
+  "lang": "es",
+  "rarity": "legendary",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "damage",
+  "description": "Vida máxima +55%, ATQ -30%",
   "auto": true
  },
  "fragilecold": {

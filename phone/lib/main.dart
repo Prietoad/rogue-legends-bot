@@ -9,7 +9,7 @@ import 'i18n.dart';
 
 /// The phone version of the desktop bot's window (roguebot/ui.py): options, Start/Stop, status and log.
 /// The bot itself runs in Kotlin (android/bot, android/app): see Engine.kt.
-const version = '0.10.0';
+const version = '0.10.1';
 const damageTypes = ['ice', 'lightning', 'fire', 'shuriken', 'venom', 'bleed'];
 const worlds = ['everdale', 'heliora'];  // like config.WORLDS on the desktop
 const chaos = 'chaos';  // the Portal del Caos: its own node map, no mode or level to pick (config.CHAOS)

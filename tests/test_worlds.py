@@ -528,6 +528,90 @@ def test_chaos_map(ocr):
     assert classify_level_screen(img, texts).kind is LevelScreen.UNKNOWN and parse_lobby(texts) is None
 
 
+def test_chaos_map_purple_node(ocr):
+    """Seen 2026-12-14 (the bot found no node and restarted MuMu 3 times): after two nodes, the next one is
+    a magenta-ringed node with a purple aura, over purple islands and under the purple rank banner."""
+    from roguebot.screens import chaos_energy, chaos_map, chaos_nodes
+    img, texts = load(ocr, "chaos_map_purple.png")
+    assert chaos_map(texts) and chaos_energy(texts) == 30
+    (x, y), = chaos_nodes(img)
+    assert abs(x - 480) < 30 and abs(y - 610) < 30  # on the node itself (the other magenta node doesn't glow)
+
+
+def test_chaos_map_fork_purple_and_blue(ocr):
+    """Seen 2026-12-14 after a won "Caótico" node: a fork, a purple and a blue node glowing; the lit purple
+    path lines up to them are not a node."""
+    from roguebot.screens import chaos_nodes
+    img, _ = load(ocr, "chaos_map_fork.png")
+    nodes = sorted(chaos_nodes(img))
+    assert len(nodes) == 2
+    for (x, y), (nx, ny) in zip(nodes, [(240, 690), (720, 690)]):
+        assert abs(x - nx) < 40 and abs(y - ny) < 40
+
+
+def test_chaos_nodes_wait_for_the_map_to_stop_zooming(monkeypatch):
+    nav = _chaos_nav(monkeypatch, [], [])
+    del nav._settled_nodes
+    frames = iter([[(720, 630), (247, 663)], [(720, 690), (240, 690)], [(721, 691), (241, 690)]])
+    monkeypatch.setattr(navigation, "chaos_nodes", lambda img: next(frames))
+    nav._capture = lambda: (None, CHAOS_MAP)
+    assert nav._settled_nodes(None) == [(721, 691), (241, 690)]
+
+
+def test_chaos_map_boss_node(ocr):
+    """Seen 2026-12-14 after 4 nodes: the depth's boss (red ring, skull) glows red-pink, half under the banner."""
+    from roguebot.screens import chaos_nodes
+    img, _ = load(ocr, "chaos_map_boss.png")
+    (x, y), = chaos_nodes(img)
+    assert abs(x - 720) < 30 and 490 < y < 640  # its visible half, below the banner
+
+
+def test_chaos_boss_card(ocr):
+    """Seen 2026-12-14: the boss's card has its name and modifiers but no "Intensidad"."""
+    from roguebot.screens import chaos_map, parse_chaos_card
+    _, texts = load(ocr, "chaos_card_boss.png")
+    card = parse_chaos_card(texts)
+    assert card.intensity == len(labels.CHAOS_INTENSITIES) and card.cost == 10 and card.start.text == "Inicio"
+    assert not chaos_map(texts)
+
+
+def test_chaos_boss_fight_is_a_fight(ocr):
+    """Seen 2026-12-14: the boss node starts a plain fight, "Guardián del Caos / Dificultad 1 / Ronda: 3/30"
+    (with a colon): the start used to fail with "Level did not start"."""
+    img, texts = load(ocr, "chaos_boss_fight.png")
+    assert classify_level_screen(img, texts).kind is LevelScreen.FIGHT
+
+
+@pytest.mark.parametrize("name", ["chaos_tree.png", "chaos_shop.png"])
+def test_chaos_tree_and_shop_are_not_the_map(ocr, name):
+    """Seen 2026-12-14 (the bot never opens them): the Chaos Tree (loot upgrades for tree points) and the
+    Chaos Shop (exchange coins), both left by their back arrow."""
+    from roguebot.mode_screens import back_arrow
+    from roguebot.screens import chaos_map, parse_chaos_card
+    img, texts = load(ocr, name)
+    assert not chaos_map(texts) and parse_chaos_card(texts) is None and back_arrow(img)
+
+
+def test_chaos_boss_defeat_ends_the_level(ocr):
+    img, texts = load(ocr, "chaos_boss_defeat.png")  # "DERROTA / Guardián del Caos / Confirmar"
+    state = classify_level_screen(img, texts)
+    assert state.kind is LevelScreen.DEFEAT and abs(state.tap[1] - 2144) < 30
+
+
+def test_chaos_map_still_loading(ocr):
+    """Seen 2026-12-14: the map's title shows while "Cargando..." covers it and no node is drawn yet."""
+    from roguebot.screens import chaos_map
+    _, texts = load(ocr, "chaos_map_loading.png")
+    assert not chaos_map(texts)
+
+
+def test_chaos_map_without_a_known_glow_is_no_restart(monkeypatch):
+    from roguebot.navigation import ChaosUnavailable
+    nav = _chaos_nav(monkeypatch, [CHAOS_MAP], [])
+    with pytest.raises(ChaosUnavailable):
+        nav.start_chaos()
+
+
 @pytest.mark.parametrize("name", ["world_map_chaos.png", "lobby_heliora_normal.png", "plunder_ships.png"])
 def test_not_the_chaos_map(ocr, name):
     from roguebot.screens import chaos_map
@@ -562,19 +646,22 @@ def test_chaos_option_in_the_request():
     assert not build_request("normal", "latest", "", world="heliora").chaos
 
 
-CHAOS_MAP = [Text("Reino del Caos Beta", 252, 59, 770, 121), Text("45/30", 1280, 61, 1407, 107)]
+CHAOS_MAP = [Text("Reino del Caos Beta", 252, 59, 770, 121), Text("45/30", 1280, 61, 1407, 107),
+             Text("Profundidad del Caos: 1", 516, 197, 1081, 256)]
 
 
 def chaos_card(intensity, start=True):
     words = {"normal": [Text("Intensidad: Normal", 541, 713, 901, 756)],
              "muy": [Text("Intensidad: Muy", 590, 695, 848, 738), Text("Caótico", 658, 732, 781, 774)]}[intensity]
-    return CHAOS_MAP + words + ([Text("10", 721, 1967, 801, 2032), Text("Inicio", 644, 2025, 792, 2089)] if start else [])
+    return CHAOS_MAP + words + [Text("Modificadores del Portal:", 448, 803, 990, 854)] + (
+        [Text("10", 721, 1967, 801, 2032), Text("Inicio", 644, 2025, 792, 2089)] if start else [])
 
 
 def _chaos_nav(monkeypatch, frames, nodes):
     nav = _world_nav(monkeypatch, frames, None)
     monkeypatch.setattr(navigation, "chaos_nodes", lambda img: nodes)
     monkeypatch.setattr(navigation, "close_button", lambda img: (720, 2293))
+    nav._settled_nodes = lambda img: nodes  # tested on its own
     nav.started = []
     nav._press_start = lambda button, mode: nav.started.append(button.center)
     return nav
@@ -595,7 +682,7 @@ def test_chaos_fork_plays_the_lowest_intensity(monkeypatch):
 
 
 def test_chaos_without_energy_starts_nothing(monkeypatch):
-    poor = [CHAOS_MAP[0], Text("5/30", 1280, 61, 1407, 107)]
+    poor = [CHAOS_MAP[0], Text("5/30", 1280, 61, 1407, 107), CHAOS_MAP[2]]
     nav = _chaos_nav(monkeypatch, [poor, chaos_card("normal"), poor], [(240, 820)])
     assert not nav.start_chaos()
     assert nav.started == [] and nav.device.taps == [(240, 820), (720, 2293)]  # the card is closed again

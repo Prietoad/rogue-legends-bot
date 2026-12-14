@@ -1,5 +1,8 @@
 # Changelog (phone app)
 
+## 0.10.1 (2026-12-15)
+- Same fixes as the desktop bot 1.15.1 for the Portal del Caos: purple and boss nodes recognized, waits for the map to stop zooming, boss card and fight recognized. Not tried on a phone yet.
+
 ## 0.10.0 (2026-12-14)
 - Same changes as the desktop bot 1.15.0: new world choice "Portal del Caos", the guild voyages part (collect ships, plunder weaker rival ships), and the patrol reward claimed again when its counter can't be read. Not tried on a phone yet.
 

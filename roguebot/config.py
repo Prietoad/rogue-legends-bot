@@ -183,11 +183,18 @@ MODES_MAX_SCROLLS = 3
 MODE_FIGHT_TIMEOUT = 240                 # one mode/raid fight, seconds
 # Portal del Caos node map: the node to play next glows blue; its card shows "Intensidad" and "Inicio" ⚡cost
 CHAOS_ENERGY_X = (1200, 1440)            # its own energy, top-right "35/30" (it can be above the max)
-CHAOS_GLOW_HSV = ((95, 100, 150), (112, 255, 255))  # the blue aura of a playable node
+# The aura of a playable node takes its ring's colour: blue (a cyan "Normal" node), purple (a magenta
+# "Caótico" one; its islands are purple too, but darker), red-pink (the depth's boss, red ring and skull, at
+# the top: half under the rank banner when seen). Gold nodes ("Muy Caótico") not seen glowing yet.
+# Each with the counted aura px it needs in a CHAOS_GLOW_CELLS square: blue auras 3300-3400 (other nodes
+# ≤300); purple auras 3700-5000, the lit purple path lines from the last node up to ~2000; the half-hidden
+# boss aura ~1700 (no other map has that colour).
+CHAOS_GLOWS = ((((95, 100, 150), (112, 255, 255)), 1500), (((125, 40, 230), (160, 200, 255)), 2800),
+               (((160, 60, 180), (180, 230, 255)), 800))
 CHAOS_GLOW_CELLS = 9                     # vision.color_spots square: 360 px around a node
-CHAOS_GLOW_MIN = 1500                    # counted aura px in it (glowing node 3400-3700, other nodes ≤480)
 CHAOS_NODE_GAP = 300                     # px between two playable nodes of a fork
-CHAOS_MAP_Y = (280, 2350)                # nodes (below the depth banner, above the bottom buttons)
+CHAOS_NODE_STILL = 20                    # px a node may move between two frames and count as settled
+CHAOS_MAP_Y = (490, 2330)                # nodes (below the purple rank banner, above the bottom buttons)
 CHAOS_COST_ABOVE_START = (20, 110)       # node card: the ⚡ cost sits this far above "Inicio"
 CHAOS_MIN_ENERGY = 10                    # a node costs 10 (seen); keep-running waits for this much
 MAX_MODE_ACTIONS = 40                    # taps within one mode before giving up

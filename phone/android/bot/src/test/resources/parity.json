@@ -1890,6 +1890,285 @@
 "detect_language": null
 }
 },
+"chaos_boss_defeat.png": {
+"lang": "es",
+"texts": [
+[
+"DERROTA",
+374,
+939,
+1059,
+1120
+],
+[
+"Guardiân del Caos",
+474,
+1086,
+970,
+1171
+],
+[
+"Confirmar",
+531,
+2095,
+907,
+2193
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": null,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": false,
+"is_loading": false,
+"close_button": null,
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "defeat",
+"tap": [
+719,
+2144
+]
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": null,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": null,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": null,
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": {
+"victory": false,
+"button": [
+"Confirmar",
+531,
+2095,
+907,
+2193
+],
+"next_floor": null
+},
+"voyages_label": null,
+"parse_voyages": null,
+"parse_plunder": null,
+"ship_spots": null,
+"parse_own_power": null,
+"chaos_map": false,
+"chaos_energy": null,
+"chaos_nodes": null,
+"parse_chaos_card": null,
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
+"chaos_boss_fight.png": {
+"lang": "es",
+"texts": [
+[
+"Guardián-del Caos",
+392,
+153,
+1051,
+251
+],
+[
+"Dificultad 1",
+361,
+243,
+1076,
+405
+],
+[
+"Ronda: 3/30",
+567,
+434,
+873,
+490
+],
+[
+"日",
+249,
+476,
+294,
+520
+],
+[
+"-99,4m",
+264,
+663,
+613,
+779
+],
+[
+"312m",
+357,
+1348,
+507,
+1411
+],
+[
+"3,3badbd",
+939,
+1331,
+1172,
+1414
+],
+[
+"x4",
+1150,
+2237,
+1262,
+2323
+],
+[
+"x2",
+1258,
+2385,
+1356,
+2458
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": null,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": false,
+"is_loading": false,
+"close_button": null,
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "fight",
+"tap": null
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": null,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": null,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": null,
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": null,
+"voyages_label": null,
+"parse_voyages": null,
+"parse_plunder": null,
+"ship_spots": null,
+"parse_own_power": null,
+"chaos_map": false,
+"chaos_energy": null,
+"chaos_nodes": null,
+"parse_chaos_card": null,
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
 "chaos_card.png": {
 "lang": "es",
 "texts": [
@@ -2120,6 +2399,288 @@
 "chaos_nodes": null,
 "parse_chaos_card": {
 "intensity": 0,
+"start": [
+"Inicio",
+644,
+2025,
+792,
+2089
+],
+"cost": 10
+},
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
+"chaos_card_boss.png": {
+"lang": "es",
+"texts": [
+[
+"Reino del Caos Beta",
+252,
+59,
+770,
+121
+],
+[
+"11/30",
+1283,
+60,
+1409,
+109
+],
+[
+"10:53",
+1302,
+105,
+1392,
+145
+],
+[
+"I Caos: 1",
+873,
+201,
+1078,
+256
+],
+[
+"Goblin Ogre",
+543,
+580,
+896,
+665
+],
+[
+"Modificadores del Portal:",
+448,
+803,
+990,
+854
+],
+[
+"Reforzado",
+666,
+943,
+897,
+994
+],
+[
+"Los enemigos tienen x1.5 HP.",
+534,
+1028,
+1027,
+1070
+],
+[
+"Emboscado",
+655,
+1158,
+909,
+1206
+],
+[
+"Quedas aturdido en la primera ronda de",
+450,
+1218,
+1113,
+1265
+],
+[
+"cada batalla.",
+669,
+1260,
+892,
+1301
+],
+[
+"Inquebrantable",
+613,
+1369,
+950,
+1427
+],
+[
+"Los enemigos tienen un 75% de probabilidad",
+435,
+1434,
+1123,
+1480
+],
+[
+"de resistir Aturdimiento y Congelación.",
+479,
+1472,
+1081,
+1516
+],
+[
+"Recompensas",
+578,
+1670,
+857,
+1722
+],
+[
+"x3",
+713,
+1881,
+762,
+1917
+],
+[
+"x100",
+834,
+1885,
+925,
+1916
+],
+[
+"x4",
+997,
+1880,
+1053,
+1920
+],
+[
+"10",
+721,
+1967,
+801,
+2032
+],
+[
+"+40",
+946,
+2003,
+1051,
+2068
+],
+[
+"Inicio",
+644,
+2025,
+792,
+2089
+],
+[
+"Por defecto",
+158,
+2207,
+339,
+2242
+],
+[
+"Árbol del Caos",
+734,
+2483,
+973,
+2529
+],
+[
+"Intercambiar",
+979,
+2482,
+1161,
+2516
+],
+[
+"Clasificaciones",
+1168,
+2489,
+1406,
+2527
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": null,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": false,
+"is_loading": false,
+"close_button": [
+720,
+2293
+],
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "unknown",
+"tap": null
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": null,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": null,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": [
+120,
+2449
+],
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": null,
+"voyages_label": null,
+"parse_voyages": null,
+"parse_plunder": null,
+"ship_spots": null,
+"parse_own_power": null,
+"chaos_map": false,
+"chaos_energy": 11,
+"chaos_nodes": null,
+"parse_chaos_card": {
+"intensity": 3,
 "start": [
 "Inicio",
 644,
@@ -2583,10 +3144,1335 @@
 "chaos_energy": 45,
 "chaos_nodes": [
 [
-220,
-820
+250,
+815
 ]
 ],
+"parse_chaos_card": null,
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
+"chaos_map_boss.png": {
+"lang": "es",
+"texts": [
+[
+"Reino del Caos Beta",
+249,
+60,
+772,
+121
+],
+[
+"0",
+1083,
+65,
+1114,
+105
+],
+[
+"11/30",
+1284,
+63,
+1409,
+108
+],
+[
+"12:21",
+1303,
+108,
+1392,
+144
+],
+[
+"Profundidad del Caos:",
+518,
+197,
+1053,
+256
+],
+[
+"Rango: Bronce I",
+462,
+310,
+790,
+392
+],
+[
+"45",
+938,
+320,
+1009,
+376
+],
+[
+"Tiempo restante: 6d",
+556,
+421,
+946,
+469
+],
+[
+"u",
+70,
+2214,
+104,
+2238
+],
+[
+"Por defecto",
+154,
+2206,
+342,
+2245
+],
+[
+"Árbol del Caos",
+734,
+2483,
+974,
+2530
+],
+[
+"Intercambiar",
+982,
+2485,
+1159,
+2514
+],
+[
+"Clasificaciones",
+1171,
+2489,
+1406,
+2527
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": null,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": false,
+"is_loading": false,
+"close_button": null,
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "unknown",
+"tap": null
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": null,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": null,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": [
+120,
+2449
+],
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": null,
+"voyages_label": null,
+"parse_voyages": null,
+"parse_plunder": null,
+"ship_spots": null,
+"parse_own_power": null,
+"chaos_map": true,
+"chaos_energy": 11,
+"chaos_nodes": [
+[
+721,
+551
+]
+],
+"parse_chaos_card": null,
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
+"chaos_map_fork.png": {
+"lang": "es",
+"texts": [
+[
+"Reino del Caos Beta",
+249,
+60,
+772,
+121
+],
+[
+"0",
+1083,
+65,
+1116,
+105
+],
+[
+"20/30",
+1280,
+63,
+1409,
+108
+],
+[
+"05:56",
+1301,
+108,
+1393,
+144
+],
+[
+"Profundidad del Caos: 1",
+518,
+200,
+1081,
+255
+],
+[
+"Rango: Bronce I",
+465,
+314,
+788,
+388
+],
+[
+"35",
+938,
+320,
+1009,
+378
+],
+[
+"Tiempo restante: 6d",
+556,
+421,
+945,
+469
+],
+[
+"I I I I I I",
+983,
+432,
+1132,
+607
+],
+[
+"一一",
+300,
+874,
+439,
+1153
+],
+[
+"CDOOOOOO",
+318,
+2082,
+444,
+2345
+],
+[
+"u",
+72,
+2215,
+97,
+2236
+],
+[
+"Por defecto",
+155,
+2203,
+339,
+2242
+],
+[
+"Árbol del Caos Intercambiar",
+731,
+2477,
+1164,
+2534
+],
+[
+"Clasificaciones",
+1171,
+2489,
+1406,
+2527
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": null,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": false,
+"is_loading": false,
+"close_button": null,
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "unknown",
+"tap": null
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": null,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": null,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": [
+120,
+2449
+],
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": null,
+"voyages_label": null,
+"parse_voyages": null,
+"parse_plunder": null,
+"ship_spots": null,
+"parse_own_power": null,
+"chaos_map": true,
+"chaos_energy": 20,
+"chaos_nodes": [
+[
+716,
+659
+],
+[
+242,
+703
+]
+],
+"parse_chaos_card": null,
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
+"chaos_map_loading.png": {
+"lang": "es",
+"texts": [
+[
+"Reino del Caos Beta",
+250,
+58,
+774,
+121
+],
+[
+"30/30",
+1276,
+61,
+1407,
+107
+],
+[
+"Chaos Depth: {0}",
+518,
+189,
+1005,
+270
+],
+[
+"Rank: Gold II",
+473,
+322,
+726,
+374
+],
+[
+"9999",
+880,
+317,
+1005,
+378
+],
+[
+"Time Left: 2d 14h",
+582,
+420,
+918,
+467
+],
+[
+"Cargando...",
+433,
+1219,
+1006,
+1360
+],
+[
+"Por defecto",
+154,
+2202,
+340,
+2243
+],
+[
+"Árbol del Caos",
+735,
+2480,
+974,
+2530
+],
+[
+"Intercambiar",
+981,
+2482,
+1159,
+2514
+],
+[
+"Clasificaciones",
+1170,
+2487,
+1406,
+2527
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": null,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": false,
+"is_loading": true,
+"close_button": null,
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "unknown",
+"tap": null
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": null,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": null,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": [
+120,
+2449
+],
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": null,
+"voyages_label": null,
+"parse_voyages": null,
+"parse_plunder": null,
+"ship_spots": null,
+"parse_own_power": null,
+"chaos_map": false,
+"chaos_energy": 30,
+"chaos_nodes": null,
+"parse_chaos_card": null,
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
+"chaos_map_purple.png": {
+"lang": "es",
+"texts": [
+[
+"Reino del Caos Beta",
+248,
+58,
+772,
+121
+],
+[
+"0",
+1086,
+68,
+1113,
+104
+],
+[
+"30/30",
+1280,
+63,
+1409,
+108
+],
+[
+"Profundidad del Caos: 1",
+518,
+200,
+1081,
+255
+],
+[
+"Rango: Bronce I",
+464,
+312,
+789,
+389
+],
+[
+"20",
+937,
+318,
+1010,
+378
+],
+[
+"Tiempo restante: 6d",
+556,
+420,
+946,
+468
+],
+[
+"口",
+937,
+1749,
+981,
+1793
+],
+[
+"u",
+72,
+2215,
+97,
+2236
+],
+[
+"Por defecto",
+155,
+2206,
+338,
+2241
+],
+[
+"1",
+671,
+2343,
+682,
+2354
+],
+[
+"Árbol del Caos",
+734,
+2485,
+974,
+2530
+],
+[
+"Intercambiar",
+981,
+2482,
+1159,
+2514
+],
+[
+"Clasificaciones",
+1171,
+2490,
+1406,
+2526
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": null,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": false,
+"is_loading": false,
+"close_button": null,
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "unknown",
+"tap": null
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": null,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": null,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": [
+120,
+2449
+],
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": null,
+"voyages_label": null,
+"parse_voyages": null,
+"parse_plunder": null,
+"ship_spots": null,
+"parse_own_power": null,
+"chaos_map": true,
+"chaos_energy": 30,
+"chaos_nodes": [
+[
+477,
+614
+]
+],
+"parse_chaos_card": null,
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
+"chaos_shop.png": {
+"lang": "es",
+"texts": [
+[
+"Reino del Caos",
+155,
+58,
+547,
+121
+],
+[
+"555",
+1301,
+61,
+1387,
+108
+],
+[
+"Tienda del Caos",
+491,
+517,
+951,
+585
+],
+[
+"Intercambio del Caos",
+415,
+658,
+1024,
+726
+],
+[
+"56m 52s",
+668,
+753,
+820,
+793
+],
+[
+"Puntos de",
+479,
+818,
+618,
+852
+],
+[
+"Puntos de Aventura",
+741,
+818,
+1037,
+859
+],
+[
+"Especialización",
+446,
+850,
+651,
+885
+],
+[
+"x2500",
+491,
+1038,
+608,
+1078
+],
+[
+"x2500",
+834,
+1041,
+945,
+1077
+],
+[
+"Límite diario: 0/3",
+420,
+1083,
+675,
+1118
+],
+[
+"Límite diario: 0/3",
+759,
+1083,
+1014,
+1118
+],
+[
+"500",
+536,
+1166,
+642,
+1224
+],
+[
+"500",
+876,
+1165,
+986,
+1227
+],
+[
+"Mercancias Caoticas",
+421,
+1416,
+1017,
+1481
+],
+[
+"56m 52s",
+671,
+1512,
+821,
+1552
+],
+[
+"Ficha de Corrupci",
+399,
+1575,
+654,
+1618
+],
+[
+"Libros de Afinid",
+740,
+1576,
+996,
+1621
+],
+[
+"x3000",
+833,
+1798,
+946,
+1834
+],
+[
+"Limite diario: 0/3",
+417,
+1837,
+676,
+1878
+],
+[
+"Limite diario: 0/3",
+762,
+1841,
+1015,
+1874
+],
+[
+"Se desbloquea en",
+397,
+1914,
+700,
+1961
+],
+[
+"Se desbloquea en",
+736,
+1912,
+1040,
+1962
+],
+[
+"el Árbol del Caos",
+406,
+1954,
+693,
+1997
+],
+[
+"el Árbol del Caos",
+745,
+1950,
+1032,
+1998
+],
+[
+"Reservas Abisales",
+451,
+2171,
+986,
+2241
+],
+[
+"56m 52s",
+669,
+2269,
+821,
+2309
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": null,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": false,
+"is_loading": false,
+"close_button": null,
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "unknown",
+"tap": null
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": null,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": null,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": [
+120,
+2447
+],
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": null,
+"voyages_label": null,
+"parse_voyages": null,
+"parse_plunder": null,
+"ship_spots": null,
+"parse_own_power": null,
+"chaos_map": false,
+"chaos_energy": null,
+"chaos_nodes": null,
+"parse_chaos_card": null,
+"mode_entry_ARENA": null,
+"mode_closed_ARENA": null,
+"mode_entry_DOJO": null,
+"mode_closed_DOJO": null,
+"mode_entry_TOWER": null,
+"mode_closed_TOWER": null,
+"mode_entry_DIVE": null,
+"mode_closed_DIVE": null,
+"mode_entry_MINES": null,
+"mode_closed_MINES": null,
+"mode_entry_PETS": null,
+"mode_closed_PETS": null,
+"detect_language": null
+}
+},
+"chaos_tree.png": {
+"lang": "es",
+"texts": [
+[
+"35",
+1314,
+63,
+1374,
+108
+],
+[
+"Chaos Tree",
+552,
+393,
+887,
+469
+],
+[
+"[0/41]",
+218,
+877,
+306,
+925
+],
+[
+"0/39",
+591,
+876,
+681,
+923
+],
+[
+"0/34",
+966,
+877,
+1054,
+923
+],
+[
+"0/36",
+1339,
+876,
+1428,
+923
+],
+[
+"Embrace",
+59,
+1148,
+261,
+1201
+],
+[
+"Chaos",
+461,
+1144,
+603,
+1200
+],
+[
+"Echoes of",
+798,
+1148,
+999,
+1201
+],
+[
+"Primal",
+1199,
+1136,
+1352,
+1203
+],
+[
+"Chaos",
+86,
+1194,
+234,
+1252
+],
+[
+"Spoils",
+459,
+1193,
+608,
+1258
+],
+[
+"Heroes",
+822,
+1198,
+990,
+1251
+],
+[
+"Stable",
+1203,
+1197,
+1356,
+1250
+],
+[
+"0/36",
+218,
+1303,
+308,
+1350
+],
+[
+"0/33]",
+590,
+1301,
+680,
+1350
+],
+[
+"1/31",
+968,
+1304,
+1053,
+1352
+],
+[
+"0/44",
+1338,
+1303,
+1428,
+1350
+],
+[
+"Sentinel",
+65,
+1575,
+249,
+1624
+],
+[
+"Chaos",
+462,
+1566,
+605,
+1629
+],
+[
+"Chaos",
+833,
+1570,
+978,
+1628
+],
+[
+"Chaotic",
+1194,
+1569,
+1359,
+1627
+],
+[
+"Forge",
+84,
+1616,
+232,
+1690
+],
+[
+"Chests",
+455,
+1616,
+613,
+1678
+],
+[
+"Exchange",
+795,
+1620,
+1018,
+1685
+],
+[
+"Friends",
+1193,
+1623,
+1368,
+1676
+]
+],
+"regions": {},
+"out": {
+"parse_lobby": null,
+"is_star_list": false,
+"parse_energy": null,
+"parse_elite_dialog": null,
+"parse_energy_popup": null,
+"update_required": false,
+"resume_prompt": null,
+"on_board": false,
+"is_loading": false,
+"close_button": null,
+"tutorial_hand": null,
+"footer_visible": false,
+"popup_close": null,
+"lobby_behind": false,
+"outside_tap_clear": null,
+"classify_level_screen": {
+"kind": "unknown",
+"tap": null
+},
+"game_speed": null,
+"dice_ready": false,
+"dice_auto": false,
+"parse_star_list": null,
+"parse_skill_cards": [],
+"skill_reroll": null,
+"parse_money": null,
+"parse_shop": null,
+"parse_fortune_teller": null,
+"parse_paths": [],
+"parse_contracts": [],
+"parse_anvil": null,
+"parse_hp": null,
+"event_options": [],
+"parse_world_map": null,
+"miner_tiles": null,
+"treasures_left": null,
+"back_arrow": [
+120,
+2447
+],
+"patrol_button": null,
+"in_guild": false,
+"vip_cards_icon": null,
+"vip_claim_all": null,
+"guild_hall": null,
+"guild_hall_donate": null,
+"free_donation": null,
+"parse_patrol": null,
+"parse_quick_patrol": null,
+"is_modes_list": false,
+"tower_cleared": false,
+"parse_arena": null,
+"parse_arena_opponents": null,
+"parse_tower": null,
+"parse_dojo": null,
+"parse_dive": null,
+"menu_daily": null,
+"menu_mail": null,
+"daily_claim": null,
+"mail_claim_all": null,
+"parse_dungeon_popup": null,
+"parse_raid": null,
+"parse_skill_choice": null,
+"parse_fight_result": null,
+"voyages_label": null,
+"parse_voyages": null,
+"parse_plunder": null,
+"ship_spots": null,
+"parse_own_power": null,
+"chaos_map": false,
+"chaos_energy": null,
+"chaos_nodes": null,
 "parse_chaos_card": null,
 "mode_entry_ARENA": null,
 "mode_closed_ARENA": null,
@@ -22819,7 +24705,7 @@
 "lobby_behind": false,
 "outside_tap_clear": null,
 "classify_level_screen": {
-"kind": "unknown",
+"kind": "fight",
 "tap": null
 },
 "game_speed": null,
@@ -25651,7 +27537,7 @@
 "lobby_behind": false,
 "outside_tap_clear": null,
 "classify_level_screen": {
-"kind": "unknown",
+"kind": "fight",
 "tap": null
 },
 "game_speed": null,
@@ -49060,35 +50946,35 @@
 "ship_spots": [
 [
 720,
-730
+727
 ],
 [
-720,
-1130
+719,
+1131
 ],
 [
-520,
-930
+519,
+931
 ],
 [
 920,
-930
+928
 ],
 [
-1120,
-730
+1123,
+727
 ],
 [
-1120,
-1130
+1123,
+1131
 ],
 [
-320,
-730
+316,
+727
 ],
 [
-320,
-1130
+318,
+1134
 ]
 ],
 "parse_own_power": null,
@@ -49425,36 +51311,36 @@
 },
 "ship_spots": [
 [
-720,
-1130
+719,
+1131
 ],
 [
 720,
-730
+727
 ],
 [
-520,
-930
+519,
+931
 ],
 [
-920,
-930
+919,
+928
 ],
 [
-1120,
-730
+1123,
+727
 ],
 [
-320,
-730
+316,
+727
 ],
 [
-1120,
-1130
+1123,
+1131
 ],
 [
-320,
-1130
+318,
+1134
 ]
 ],
 "parse_own_power": null,
@@ -49785,35 +51671,35 @@
 "ship_spots": [
 [
 720,
-1130
+1131
 ],
 [
 720,
-730
+726
 ],
 [
-520,
-930
+519,
+931
 ],
 [
 920,
-930
+928
 ],
 [
-1120,
-730
+1123,
+727
 ],
 [
-1120,
-1130
+1123,
+1131
 ],
 [
-320,
-730
+316,
+726
 ],
 [
-320,
-1130
+317,
+1134
 ]
 ],
 "parse_own_power": null,
@@ -50136,36 +52022,36 @@
 },
 "ship_spots": [
 [
-720,
-730
+719,
+727
 ],
 [
-720,
-1130
+719,
+1131
 ],
 [
-520,
-930
+519,
+931
 ],
 [
 920,
-930
+928
 ],
 [
-1120,
-730
+1123,
+727
 ],
 [
-320,
-730
+316,
+727
 ],
 [
-1120,
-1130
+1123,
+1131
 ],
 [
-320,
-1130
+318,
+1134
 ]
 ],
 "parse_own_power": null,
@@ -50372,35 +52258,35 @@
 "ship_spots": [
 [
 720,
-1130
+1131
 ],
 [
-520,
+519,
 930
 ],
 [
 720,
-730
+726
 ],
 [
-920,
-930
+919,
+928
 ],
 [
-320,
-730
+316,
+727
 ],
 [
-1120,
-1130
+1123,
+1131
 ],
 [
-320,
-1130
+317,
+1134
 ],
 [
-1120,
-730
+1123,
+726
 ]
 ],
 "parse_own_power": null,

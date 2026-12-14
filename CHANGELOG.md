@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.15.1 (2026-12-15)
+- **Portal del Caos: the bot no longer gets stuck after the first nodes.** The node to play glows in the colour of its ring, and the bot only knew the blue glow of the first ones. On the purple "Caótico" node it found nothing to play and restarted MuMu three times. It now knows the blue, purple and red (boss) glows. If a glow it doesn't know shows up, it plays the current world instead, with no restarts.
+- After a node the map zooms in for a moment, and the bot once tapped a node mid-zoom. It now waits until the map stops moving.
+- The **boss** of each depth (red node with a skull) is a plain fight ("Guardián del Caos"), not a board. The bot didn't recognize its card or its fight. Both work now. Tried live: the boss (3,3b HP) beat a ~300m-power account, which costs 10 energy per try. A boss win hasn't been seen yet.
+- Tried live: 4 nodes won in a row (Normal, Normal, Caótico, Normal).
+- The bot does not touch the Chaos Tree or the Chaos Shop (both spend portal currencies).
+
 ## 1.15.0 (2026-12-14)
 - **New world: Portal del Caos.** Pick "Portal del Caos" in the World list. Mode and level are greyed out (that world has neither). The bot opens the World Map, enters the portal and plays the node that glows on its map. At a fork it reads both cards and plays the one with the lowest "Intensidad". The portal has its own energy (10 per node). When that runs out the bot stops, or with "Keep running" waits for it to refill. If the account has no portal, the bot plays the current world instead. Tried live: a node was won and the bot came back to the portal map.
 - **Guild voyages ("Viajes")**, a new part of the full routine, after the donation. The bot collects the ships that came back, then attacks rival ships in the "Saqueo" tab while attempts are left. It steps through every ship and picks the best tier (white < green < blue < purple < yellow) whose defender is weaker than you, the weakest one within that tier. With no ship like that it uses the free refresh once. It never taps the paid "Tarjeta de Travesía" dock. Not yet done: **sending your own ships** with a guild companion. Today's trips were already used, so that screen hasn't been seen yet. The plunder fight itself hasn't been seen either (no attempts were left). English labels guessed.
