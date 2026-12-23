@@ -14,9 +14,10 @@ import cv2
 from roguebot import config, labels, settings
 from roguebot.build import Build, BuildState, choose, core_index, shop_order
 from roguebot.device import Device
-from roguebot.mode_screens import back_arrow
+from roguebot.mode_screens import back_arrow, is_dive_menu, spending_prompt
 from roguebot.screens import (LevelScreen, LevelState, SkillCard, campfire_non_heal_tap, classify_level_screen,
-                              close_button, close_button_any_size, game_speed, monk_spin_button, parse_fortune_teller, parse_shop,
+                              close_button, close_button_any_size, dice_duel_round, dice_duel_stalled_stand,
+                              game_speed, is_google_access_prompt, is_star_list, monk_spin_button, parse_fortune_teller, parse_shop,
                               parse_skill_cards, rarity_name, skill_reroll)
 from roguebot.skills import Catalog, Skill, infer_tags, skill_key, skill_name_rejected
 from roguebot.vision import Ocr, find
@@ -191,8 +192,8 @@ class Player:
         self._skill_wait: float | None = None
         self._luxury_attempted = False
 
-    def play_level(self) -> LevelScreen:
-        """Play until the level ends; returns LevelScreen.VICTORY or LevelScreen.DEFEAT."""
+    def play_level(self, *, dive=False) -> LevelScreen:
+        """Play until the level ends, or return UNKNOWN when its menu shows without a result."""
         last_known = time.monotonic()
         last_tap, repeats, first_repeat = None, 0, time.monotonic()
         self._state, self._rerolled, self._doubles, self._last_offer = BuildState(), False, 0, None
@@ -219,17 +220,39 @@ class Player:
         self._event_stuck_tap = None
         self._event_alts = []
         self._rolls.reset()
+        duel_key, duel_taps, duel_at = None, 0, 0.0
+        duel_reward_kind = None
+        duel_reward_sent = False
+        duel_reward_at = None
+        autoplay_trace = None
+        autoplay_frames = set()
         while True:
             img = self.device.screenshot()
             texts = self.ocr.read(img)
+            if is_google_access_prompt(texts):
+                raise PlayError("Google account prompt interrupted the level")
+            from roguebot.expedition import guard_normal
+            guard_normal(img, texts)
             if self._handle_luxury_pass(img, texts):
                 # The very next action is a fresh screenshot, classified in this loop.
                 continue
             if self._real_frame(img) and world2.card_screen(texts):
                 img = wait_until_settled(self.device.screenshot, img)
                 texts = self.ocr.read(img)
+                if is_google_access_prompt(texts):
+                    raise PlayError("Google account prompt interrupted the level")
+                guard_normal(img, texts)
                 if self._handle_luxury_pass(img, texts):
                     continue
+            if is_star_list(texts):
+                self._save_unknown(img, texts, "Star Challenge return without result")
+                log.warning("Star Challenge returned to the list without a visible result")
+                return LevelScreen.UNKNOWN
+            if is_dive_menu(texts) and not spending_prompt(texts):
+                if not dive:
+                    self._fail("Dungeon Dive menu returned outside the Dive routine", img)
+                log.info("Dungeon Dive menu observed during play; result unknown")
+                return LevelScreen.UNKNOWN
             texts = self._reread_hp(img, texts)
             self._rolls.observe(texts)
             world2.LAST = None
@@ -240,6 +263,29 @@ class Player:
                 self._left_shop_tokens = None
             if world2.vendor_needs_shot(world2.LAST):
                 self._capture_vendor(img, texts, world2.LAST)
+            if (state.kind in (LevelScreen.DICE_DUEL_REWARD, LevelScreen.DICE_DUEL_PAYOUT)
+                    or (duel_reward_at is not None and state.kind is LevelScreen.UNKNOWN)):
+                now = time.monotonic()
+                if duel_reward_kind is None or (
+                        state.kind is LevelScreen.DICE_DUEL_PAYOUT and duel_reward_kind is not state.kind):
+                    duel_reward_kind, duel_reward_sent = state.kind, False
+                    duel_reward_at = now
+                action = "payout dismissal" if duel_reward_kind is LevelScreen.DICE_DUEL_PAYOUT else "streak Claim"
+                if now - duel_reward_at > config.UNKNOWN_SCREEN_TIMEOUT:
+                    self._fail(f"Dice Battle: {action} or the following screen could not be verified", img)
+                if state.tap and state.kind is duel_reward_kind and not duel_reward_sent:
+                    duel_reward_sent = True
+                    log.info("Dice Battle: %s dispatched", action)
+                    self.device.tap(*state.tap)
+                else:
+                    time.sleep(config.POLL_INTERVAL)
+                duel_key, last_tap, repeats = None, None, 0
+                continue
+            if duel_reward_at is not None:
+                if duel_reward_sent:
+                    action = "payout dismissal" if duel_reward_kind is LevelScreen.DICE_DUEL_PAYOUT else "streak Claim"
+                    log.info("Dice Battle: observed %s after %s", state.kind.value, action)
+                duel_reward_at, duel_reward_kind, duel_reward_sent = None, None, False
             state = self._world2(img, texts, state)
             log.debug("screen: %s", state.kind.value)
             raw_kind = state.kind
@@ -285,6 +331,12 @@ class Player:
             elif state.kind is LevelScreen.REVIVE and not self.ads:
                 state = LevelState(LevelScreen.UNKNOWN)  # the free revive is a video: let the 10 s countdown run out
 
+            if autoplay_trace and self._auto_held:
+                self._trace_dive_autoplay(autoplay_trace, "after_hold", img, texts, state, autoplay_frames)
+                if state.kind is LevelScreen.CONTINUE and state.tap:
+                    self._trace_dive_autoplay(autoplay_trace, "continue", img, texts, state, autoplay_frames)
+                elif state.kind in (LevelScreen.BOARD_READY, LevelScreen.AUTO_PLAY):
+                    self._trace_dive_autoplay(autoplay_trace, "board", img, texts, state, autoplay_frames)
             if state.kind in (LevelScreen.BOARD_READY, LevelScreen.AUTO_PLAY) and self._ensure_double_speed(texts):
                 continue
             if state.kind is LevelScreen.AUTO_PLAY and self._auto_held:
@@ -368,6 +420,32 @@ class Player:
                 self._event_snap = None
                 self._event_since = None
 
+            if state.kind is LevelScreen.DICE_DUEL and (duel := dice_duel_round(texts)):
+                last_tap, repeats = None, 0
+                key = (duel.score, duel.choice.norm)
+                if key != duel_key:
+                    if duel_key is not None:
+                        log.info("Dice Battle: score changed to %d", duel.score)
+                    duel_key, duel_taps = key, 0
+                now = time.monotonic()
+                if duel_taps and now - duel_at < config.STUCK_TAP_SECONDS:
+                    time.sleep(config.POLL_INTERVAL)
+                    continue
+                if duel_taps < 2:
+                    button = duel.choice
+                elif duel_taps == 2 and (stand := dice_duel_stalled_stand(texts, duel)):
+                    log.warning("Dice Battle: Roll left the same score twice; trying Stand once")
+                    button = stand
+                else:
+                    self._fail(f"Dice Battle: {duel.choice.text} did not advance score {duel.score}", img)
+                duel_taps += 1
+                duel_at = now
+                log.info("Dice Battle: %s dispatched at score %d", button.text, duel.score)
+                self.device.tap(*button.center)
+                continue
+            if state.kind is not LevelScreen.UNKNOWN:
+                duel_key = None
+
             if state.tap:
                 if _same_tap((state.kind, state.tap), last_tap):
                     repeats += 1
@@ -401,6 +479,9 @@ class Player:
                 if state.kind is LevelScreen.EVENT:
                     self._clearing_since = time.monotonic()
                 if state.kind is LevelScreen.BOARD_READY and not self._auto_missing:
+                    if dive and autoplay_trace is None:
+                        autoplay_trace = str(time.time_ns())
+                        self._trace_dive_autoplay(autoplay_trace, "before_hold", img, texts, state, autoplay_frames)
                     log.info("board_ready -> hold %s for auto-play", state.tap)
                     self.device.hold(*state.tap, config.AUTO_PLAY_HOLD)
                     self._auto_held = True
@@ -413,6 +494,17 @@ class Player:
             else:
                 last_tap, repeats = None, 0  # screen changed on its own: the last tap worked
                 time.sleep(config.POLL_INTERVAL)
+
+    @staticmethod
+    def _trace_dive_autoplay(trace, phase, img, texts, state, seen):
+        key = f"{trace}_{phase}"
+        if key in seen:
+            return
+        body = f"{phase}: {state.kind.value}, tap={state.tap}\n" + "\n".join(t.text for t in texts)
+        try:
+            capture_once(DEBUG_DIR / "dive_autoplay", key, img, body, seen)
+        except OSError as exc:
+            log.warning("Could not save Dive auto-play diagnostic: %s", exc)
 
     def _handle_luxury_pass(self, img, texts) -> bool:
         if not is_luxury_pass(img, texts):

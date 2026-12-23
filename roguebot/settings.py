@@ -14,6 +14,13 @@ def data_dir() -> Path:
     return Path(__file__).parent.parent / "data"
 
 
+def debug_dir(source: Path | None = None) -> Path:
+    """Keep frozen diagnostics with the executable, outside PyInstaller's extraction folder."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent / "debug"
+    return source if source is not None else Path(__file__).resolve().parent.parent / "debug"
+
+
 def seed_data(target: Path, bundled: Path) -> None:
     """First run of the exe: copy the bundled skill database next to it (never overwrites user edits)."""
     if bundled.exists() and not (target / "skills.json").exists():

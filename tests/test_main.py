@@ -15,6 +15,21 @@ def test_runner_does_not_connect_until_start(monkeypatch):
     main.make_runner(dry_run=True)  # building the runner must not touch the emulator
 
 
+@pytest.mark.parametrize("selected", [(), ("tower", "dive")])
+def test_runner_preserves_selected_parts_and_skips_unselected_patrol(monkeypatch, selected):
+    calls = []
+
+    class Selected(FakeRoutine):
+        def run_parts(self, progress=None, *, selected=None):
+            calls.append(selected)
+
+    monkeypatch.setattr(main, "Routine", Selected)
+    report = run_with(monkeypatch, FakeNav(energy=5), [V],
+                      RunRequest(Mode.NORMAL, 4, repeat=True, full=True, routine_parts=selected))
+    assert calls == ([selected] if selected else [])
+    assert FakeRoutine.patrols == 0 and report.results == [V]
+
+
 class FakeEmulator:
     """Emulator already started, game in front: (serial, adb, game_was_launched)."""
     launched = False
@@ -72,9 +87,10 @@ def test_freshly_opened_game_waits_for_its_lobby(monkeypatch):
 
 
 class FakeLobby:
-    def __init__(self, energy, level_title=None):
+    def __init__(self, energy, level_title=None, mode=Mode.NORMAL):
         self.energy = energy
         self.level_title = level_title
+        self.mode = mode
 
 
 class FakeNav:
@@ -110,10 +126,14 @@ class FakeNav:
         self.energy -= 5
 
 
-def run_with(monkeypatch, nav, results, request):
+def run_with(monkeypatch, nav, results, request, *, on_wait=None):
     class Dev:
         def __init__(self, serial, stop=None, adb=None, pause=None):
             pass
+
+        def wait(self, seconds):
+            assert on_wait is not None, "Unexpected wait"
+            on_wait(seconds)
 
     class FakePlayer:
         def __init__(self, *a):
@@ -166,6 +186,22 @@ def test_last_unlocked_loss_uses_the_lobby_when_the_start_read_was_low(monkeypat
     assert nav.started == ["detect", ("latest", 38), ("stars", 79)]
 
 
+def test_elite_farm_resumes_after_dive_without_pinning_the_normal_frontier(monkeypatch):
+    nav = FakeNav(energy=10, latest=54)
+    nav.go_to_lobby = lambda: FakeLobby(nav.energy, "67. Normal frontier", Mode.NORMAL)
+
+    class DiveRoutine(FakeRoutine):
+        def run_parts(self, progress=None, *, selected=None):
+            assert selected == ("dive",)
+            nav.started.append("dive returned to modes")
+
+    monkeypatch.setattr(main, "Routine", DiveRoutine)
+    report = run_with(monkeypatch, nav, [D, V],
+                      RunRequest(Mode.ELITE, None, repeat=True, full=True, routine_parts=("dive",)))
+    assert report.results == [D, V]
+    assert nav.started == ["detect", "dive returned to modes", ("latest", 54), ("stars", 53)]
+
+
 def test_repeat_without_any_energy_is_an_error(monkeypatch):
     nav = FakeNav(energy=2)
     with pytest.raises(main.NavigationError, match="Not enough energy"):
@@ -182,7 +218,7 @@ class FakeRoutine:
         self.nav = nav
         self.build = build
 
-    def run_parts(self, progress=None):
+    def run_parts(self, progress=None, *, selected=None):
         FakeRoutine.calls += 1
         FakeRoutine.had_player = self.play_level is not None  # Dungeon Dive plays levels with the Player
         FakeRoutine.had_build = self.build is not None  # Dojo / raid skill picks follow the build
@@ -516,6 +552,33 @@ def test_an_unavailable_level_is_not_retried(monkeypatch):
     assert FakeEmulator.shutdowns == 0
 
 
+@pytest.mark.parametrize("error", [main.LevelUnavailable, main.StarsUnavailable])
+def test_overnight_farm_waits_on_an_unavailable_target_without_retrying(monkeypatch, caplog, error):
+    nav = FakeNav(energy=15)
+    starts, waits = [], []
+
+    def start(mode, level):
+        starts.append((mode, level))
+        if len(starts) == 1:
+            nav.energy -= 5
+            return
+        raise error("Level 66 not found (list ends at 54)")
+
+    def wait(seconds):
+        waits.append(seconds)
+        if len(waits) == 2:
+            raise main.Stopped("Stopped by the user")
+
+    nav.start_star_challenge = start
+    monkeypatch.setattr(main, "_wait_for_energy", lambda *args: pytest.fail("Unavailable is not an energy shortage"))
+    with pytest.raises(main.Stopped):
+        run_with(monkeypatch, nav, [V], RunRequest(Mode.ELITE, 66, repeat=True, loop=True), on_wait=wait)
+    assert starts == [(Mode.ELITE, 66)] * 2
+    assert waits == [main.config.ENERGY_WAIT_POLL] * 2 and FakeEmulator.shutdowns == 0
+    assert "mode=elite, target=66, reason=Level 66 not found (list ends at 54)" in caplog.text
+    assert nav.started == ["detect"]
+
+
 def test_a_single_run_is_not_replayed_after_an_error_past_the_level(monkeypatch):
     """Review: one requested level, the lobby fails afterwards -> the retry must not play it again."""
     nav = FakeNav(energy=20)
@@ -712,12 +775,12 @@ def test_a_restart_during_the_routine_resumes_it_with_the_parts_done_so_far(monk
     seen = []
 
     class Breaks(FakeRoutine):
-        def run_parts(self, progress=None):
+        def run_parts(self, progress=None, *, selected=None):
             seen.append(list(progress.get("parts", [])))
             if len(seen) == 1:
                 progress.setdefault("parts", []).append(("vip", "done"))
                 raise main.NavigationError("the emulator froze in the arena")  # not a part failure: a restart
-            return super().run_parts(progress)
+            return super().run_parts(progress, selected=selected)
     monkeypatch.setattr(main, "Routine", Breaks)
     report = run_with(monkeypatch, FakeNav(energy=10), [V], RunRequest(Mode.NORMAL, 4, repeat=True, full=True))
     assert seen == [[], [("vip", "done")]]  # the second try knows VIP is done

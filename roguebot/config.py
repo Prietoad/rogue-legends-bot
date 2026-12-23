@@ -213,6 +213,9 @@ WEB_SCROLL_UP_SMALL = ((720, 1150), (720, 1450))    # back up when the heading h
 WEB_NAV_MIN_Y = 2280                     # bottom shop tabs (Daily Rewards, Daily Wheel); the section buttons sit above
 MAX_MODE_ACTIONS = 40                    # taps within one mode before giving up
 DOJO_TICKETS_REGION = (1270, 45, 1420, 130)  # dojo ticket count (top-right); full-frame OCR misses it
+# Boss Rush ticket numeral, top-right of the pre-fight header. Measured on the stage 3
+# and stage 4 screenshots ("9" at y 42-80, "11" at y 30-77). Full-frame OCR can omit it.
+BOSS_RUSH_TICKETS_REGION = (1310, 16, 1415, 112)
 DOJO_CHEST_Y = (2000, 2250)              # dojo progress chest "RECLAMAR" ("Intenta el Dojo N veces")
 DOJO_TITLE_MAX_Y = 400                   # dojo screen title (the modes list card says the same, lower)
 MENU_BUTTON = (80, 310)                  # lobby, top-left ≡ (unlabeled): Correo, Recompensas Diarias...

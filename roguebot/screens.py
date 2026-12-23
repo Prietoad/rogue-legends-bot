@@ -11,7 +11,7 @@ import numpy as np
 
 from roguebot import config, labels as L
 from roguebot.luxury_pass import is_luxury_pass, dismissal_tap
-from roguebot.mode_screens import guild_screen
+from roguebot.mode_screens import guild_screen, spending_prompt
 from roguebot.skills import RARITY_NAMES
 from roguebot.vision import Ocr, Text, find, match_template, matches, parse_level_number
 from roguebot.world2 import is_battle, is_exp_toast, is_shop_screen, is_skill_info, level_tap, match_event, spinner_stop
@@ -22,6 +22,8 @@ log = logging.getLogger(__name__)
 class Mode(Enum):
     NORMAL = "normal"
     ELITE = "elite"
+    EXPEDITION = "expedition"
+    BOSS_RUSH = "boss_rush"
 
 
 START_LABEL = {Mode.NORMAL: L.START_NORMAL, Mode.ELITE: L.START_ELITE}
@@ -133,8 +135,31 @@ def _star_line(label: Text, challenge: Text) -> bool:
 
 
 def is_star_list(texts: list[Text]) -> bool:
-    return bool(find(texts, L.STAR_LIST_TITLE) and find(texts, L.LIST_REWARDS)
-                and not find(texts, L.PATROL))
+    if not find(texts, L.STAR_LIST_TITLE) or find(texts, L.PATROL):
+        return False
+    if find(texts, L.LIST_REWARDS):
+        return True
+    rows = {parse_level_number(t.text) for t in texts
+            if t.center[0] < 550 and config.LIST_TOP < t.center[1] < config.LIST_BOTTOM}
+    rows.discard(None)
+    return len(rows) >= 2 and any(
+        520 < t.center[0] < 920 and config.LIST_TOP < t.center[1] < config.LIST_BOTTOM
+        and any(matches(t, label, exact=True) for label in START_LABEL.values()) for t in texts)
+
+
+def star_list_mode(texts: list[Text]) -> Mode | None:
+    """Read the mode from the Start or Ready controls inside a verified Star Challenge list."""
+    if not is_star_list(texts):
+        return None
+    rows = [t for t in texts if config.LIST_TOP < t.center[1] < config.LIST_BOTTOM]
+    modes = {mode for mode, label in START_LABEL.items()
+             if any(520 < t.center[0] < 920 and matches(t, label, exact=True) for t in rows)}
+    if modes == {Mode.ELITE}:
+        return Mode.ELITE
+    if modes == {Mode.NORMAL} and not any(
+            parse_level_number(t.text) is not None and "(elite)" in t.norm for t in rows):
+        return Mode.NORMAL
+    return None
 
 
 @dataclass(frozen=True)
@@ -287,6 +312,20 @@ def lobby_behind(texts: list[Text]) -> bool:
                 or any(matches(t, L.LOBBY_TAB, exact=True) and t.center[1] > config.FOOTER_Y[0] for t in texts))
 
 
+def daily_login_close(img: np.ndarray, texts: list[Text]) -> tuple[int, int] | None:
+    """Recognize the evidenced Daily Login sheet and its bottom close X only."""
+    if img is None or guild_screen(texts) or not lobby_behind(texts):
+        return None
+    if not any(t.norm == "daily login" for t in texts):
+        return None
+    if not any(t.norm == "grand prize" for t in texts):
+        return None
+    close = close_button(img)
+    if close and 600 <= close[0] <= 840 and 1900 <= close[1] <= 2300:
+        return close
+    return None
+
+
 def popup_close(texts: list[Text]) -> Text | None:
     """Lobby promo popups ("Toca para cerrar", "Toca en cualquier lugar para cerrar").
 
@@ -311,9 +350,18 @@ class LevelScreen(Enum):
     FORTUNE_TELLER = "fortune_teller"  # "Adivino": 100/70/40% balls paid with orbs; tap = its back arrow
     MONK = "monk"                # "Monje Sabio" / "Wise Monk": spin twice, then leave. HP is ignored.
     CONTINUE = "continue"        # screen whose only action is one button (see labels.CONTINUE_BUTTONS)
+    DICE_DUEL_REWARD = "dice_duel_reward"  # free streak claim with a separate rematch button
+    DICE_DUEL_PAYOUT = "dice_duel_payout"  # You Received overlay above the streak offer
     DICE_DUEL = "dice_duel"      # "¡Batalla de Dados!" 21-style minigame
     FLIP_CARDS = "flip_cards"    # "Excavar en Busca de Tesoro" memory minigame; flip face-down cards in order
     UNKNOWN = "unknown"          # transitions/animations, or a screen not handled yet
+
+
+def is_google_access_prompt(texts: list[Text]) -> bool:
+    """Recognize the external account consent screen before sending game input."""
+    lines = {t.norm.rstrip("?") for t in texts}
+    return ("want to allow an app access to your google data" in lines
+            and "yes, match number" in lines)
 
 
 @dataclass(frozen=True)
@@ -377,13 +425,66 @@ def game_speed(texts: list[Text]) -> int | None:
     return None
 
 
-def _dice_duel(texts: list[Text]) -> tuple[int, int] | None:
-    """"¡Batalla de Dados!" (reach 21 without going over): roll below DUEL_STAND_AT, else stand."""
+@dataclass(frozen=True)
+class DiceDuelRound:
+    score: int
+    gambler_score: int | None
+    roll: Text
+    stand: Text
+
+    @property
+    def choice(self) -> Text:
+        return self.roll if self.score < config.DUEL_STAND_AT else self.stand
+
+
+def dice_duel_round(texts: list[Text]) -> DiceDuelRound | None:
     roll, stand = find(texts, L.DUEL_ROLL, exact=True), find(texts, L.DUEL_STAND, exact=True)
     score = _counter(texts, L.DUEL_SCORE_PREFIX)
-    if not (roll and stand and score is not None):
+    if roll and stand and score is not None:
+        return DiceDuelRound(score, _counter(texts, L.DUEL_GAMBLER), roll, stand)
+    return None
+
+
+def _dice_battle_header(texts: list[Text]) -> bool:
+    return (any(t.norm == "dice battle!" and 550 <= t.center[0] <= 890
+                and 100 <= t.center[1] <= 230 for t in texts)
+            and any(t.norm == "current reward" and 550 <= t.center[0] <= 890
+                    and 250 <= t.center[1] <= 380 for t in texts))
+
+
+def dice_duel_stalled_stand(texts: list[Text], duel: DiceDuelRound) -> Text | None:
+    """The captured stalled opening round has both choices and the opponent at zero."""
+    if (duel.score == 12 and duel.gambler_score == 0 and _dice_battle_header(texts)
+            and 350 <= duel.stand.center[0] <= 665 and 2275 <= duel.stand.center[1] <= 2465
+            and 800 <= duel.roll.center[0] <= 1135 and 2275 <= duel.roll.center[1] <= 2465
+            and not spending_prompt(texts)):
+        return duel.stand
+    return None
+
+
+def dice_duel_reward(texts: list[Text]) -> LevelState | None:
+    """Recognize the streak offer and prioritize its foreground payout overlay."""
+    if not _dice_battle_header(texts):
         return None
-    return (roll if score < config.DUEL_STAND_AT else stand).center
+    headings = [t for t in texts if t.norm == "you received"
+                and 560 <= t.center[0] <= 880 and 850 <= t.center[1] <= 1030]
+    prompts = [t for t in texts if t.norm == "tap anywhere to claim"
+               and 540 <= t.center[0] <= 900 and 2300 <= t.center[1] <= 2465]
+    if headings or prompts:
+        # The footer overlaps the dimmed offer buttons. The foreground banner
+        # is inside the tap-anywhere overlay and clear of both buttons.
+        tap = headings[0].center if len(headings) == len(prompts) == 1 and not spending_prompt(texts) else None
+        return LevelState(LevelScreen.DICE_DUEL_PAYOUT, tap)
+    rematch = [t for t in texts if t.norm == "challenge again"
+               and 770 <= t.center[0] <= 1160 and 2275 <= t.center[1] <= 2465]
+    streak = any(re.fullmatch(r"winning streak reward [1-9]\d*x!?", t.norm)
+                 and 650 <= t.center[0] <= 1110 and 1980 <= t.center[1] <= 2160 for t in texts)
+    if not (rematch or streak):
+        return None
+    claims = [t for t in texts if t.norm == "claim"
+              and 295 <= t.center[0] <= 665 and 2275 <= t.center[1] <= 2465]
+    tap = claims[0].center if streak and len(rematch) == len(claims) == 1 and not spending_prompt(texts) else None
+    return LevelState(LevelScreen.DICE_DUEL_REWARD, tap)
 
 
 def _face_down(img: np.ndarray, center: tuple[int, int]) -> bool:
@@ -585,7 +686,7 @@ def classify_level_screen(img: np.ndarray, texts: list[Text], build=None, board:
                           left_shop_tokens: int | None = None) -> LevelState:
     if is_luxury_pass(img, texts):
         return LevelState(LevelScreen.LUXURY_PASS, dismissal_tap(img, texts))
-    if guild_screen(texts):  # guild map / personal vault: labels look like an event, they are not a level
+    if is_star_list(texts) or guild_screen(texts):  # menu labels can resemble event options
         return LevelState(LevelScreen.UNKNOWN)
     if footer_visible(img):  # a main screen (lobby...), never a level: its texts can look like an event
         return LevelState(LevelScreen.UNKNOWN)
@@ -629,6 +730,8 @@ def classify_level_screen(img: np.ndarray, texts: list[Text], build=None, board:
             return LevelState(LevelScreen.MONK, spin.center)
         leave = find(texts, L.LEAVE, exact=True)
         return LevelState(LevelScreen.MONK, leave.center if leave else None)
+    if reward := dice_duel_reward(texts):
+        return reward
     button = find(texts, L.EXACT_BUTTONS, exact=True)
     if button:
         return LevelState(LevelScreen.CONTINUE, button.center)
@@ -636,9 +739,8 @@ def classify_level_screen(img: np.ndarray, texts: list[Text], build=None, board:
         button = find(texts, label)
         if button:
             return LevelState(LevelScreen.CONTINUE, button.center)
-    duel = _dice_duel(texts)
-    if duel:
-        return LevelState(LevelScreen.DICE_DUEL, duel)
+    if duel := dice_duel_round(texts):
+        return LevelState(LevelScreen.DICE_DUEL, duel.choice.center)
     if find(texts, L.FLIP_CARDS_PROMPT):
         card = next((c for c in config.FLIP_CARDS if _face_down(img, c)), None)
         return LevelState(LevelScreen.FLIP_CARDS, card)

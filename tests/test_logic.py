@@ -238,6 +238,21 @@ def test_pick_opponent_closest_not_stronger():
     assert pick_opponent(50, opponents) is None  # all stronger: caller refreshes (if free) or takes the weakest
 
 
+def test_routine_selection_migrates_old_settings_and_preserves_empty(tmp_path):
+    from roguebot import settings
+    from roguebot.request import ROUTINE_PARTS, selected_routine_parts
+
+    path = tmp_path / "settings.json"
+    settings.save({"full": True}, path)
+    assert selected_routine_parts(settings.load(path).get("routine_parts")) == ROUTINE_PARTS
+    assert selected_routine_parts("tower") == ROUTINE_PARTS
+    settings.save({"routine_parts": ["dive", "unknown", "tower", "dive", {"bad": 1}]}, path)
+    assert selected_routine_parts(settings.load(path)["routine_parts"]) == ("tower", "dive")
+    settings.save({"routine_parts": []}, path)
+    assert selected_routine_parts(settings.load(path)["routine_parts"]) == ()
+    assert settings.load(path)["full"] is True
+
+
 def test_build_request_full_routine():
     request = build_request("normal", "latest", "", full=True)
     assert request.full and request.repeat and not request.loop
@@ -610,6 +625,47 @@ EN_LOBBY = [Text("Patrol", 650, 1900, 790, 1945), Text("OFF", 900, 2060, 970, 20
             Text("START", 600, 2070, 716, 2115), Text("Challenge", 840, 1910, 960, 1945)]
 
 
+@pytest.mark.parametrize("recovers", [True, False])
+def test_star_navigation_after_dive_verifies_the_list_mode_before_search(monkeypatch, recovers):
+    from roguebot import navigation
+
+    star = Text("Star Challenge", 810, 1900, 970, 1945)
+    normal = [*EN_LOBBY[:3], star]
+    elite = [normal[0], Text("ON", 900, 2060, 970, 2095), Text("READY", 600, 2070, 716, 2115), star]
+    title = Text("Star Challenge", 510, 180, 925, 240)
+    rewards = Text("Rewards", 1240, 2440, 1410, 2490)
+    wrong = [title, rewards, Text("53. Elysium (Elite) XIV", 48, 1128, 510, 1170),
+             Text("READY", 640, 1530, 800, 1570), Text("54. Ancient Waterway (Elite) XIV", 48, 1500, 720, 1540)]
+    target = _card(66, 3, 950)
+    right = [title, rewards, target.header, Text("START", 640, 930, 800, 970)]
+    modes = [Text("Dungeon Dive", 200, 700, 480, 750)]
+    nav = _resume_nav(monkeypatch, [modes, elite, normal, wrong, wrong, normal, right if recovers else wrong])
+    menu_back = (120, 2447)
+    monkeypatch.setattr(navigation, "back_arrow", lambda img: menu_back)
+    expected_taps = [menu_back, config.ELITE_TOGGLE, star.center, config.LIST_BACK, star.center]
+    searches, starts = [], []
+
+    def search(level):
+        assert nav.device.taps == expected_taps
+        searches.append(level)
+        return target
+
+    nav._scroll_to = search
+    nav._press_start = lambda button, mode: starts.append((button, mode))
+    labels.set_language("en")
+    try:
+        if recovers:
+            nav.start_star_challenge(Mode.NORMAL, 66)
+        else:
+            with pytest.raises(navigation.LevelUnavailable, match="Expected normal Star Challenge list, observed elite"):
+                nav.start_star_challenge(Mode.NORMAL, 66)
+    finally:
+        labels.set_language(None)
+    assert nav.device.taps == expected_taps
+    assert searches == ([66] if recovers else [])
+    assert starts == ([(target.button, Mode.NORMAL)] if recovers else [])
+
+
 def test_go_to_lobby_claims_english_daily_rewards_or_closes_it(monkeypatch):
     from roguebot import navigation
     popup = [Text("Daily Rewards", 420, 700, 1020, 760), Text("Claim Rewards", 500, 1100, 940, 1180),
@@ -940,7 +996,7 @@ def test_pause_blocks_until_resume_and_stop_still_ends_the_run():
 
 def test_version():
     import roguebot
-    assert roguebot.__version__ == "2.0.8"
+    assert roguebot.__version__ == "2.0.11"
 
 
 def test_next_farm_level_advances_on_a_win_and_falls_back_on_a_loss():

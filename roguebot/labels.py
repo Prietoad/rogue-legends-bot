@@ -62,6 +62,9 @@ ELITE_OFF = _l("apagado", "off")                     # exact
 START_NORMAL = _l("inicio", "start")                 # exact; also the elite dialog's start button
 START_ELITE = _l("listo", "ready")                   # exact
 LOADING = _l("cargando", "loading")
+BOSS_CHALLENGE = _l(en="boss challenge")
+BOSS_RUSH = _l(en="boss rush")
+BOSS_RUSH_OK = _l("ok", ("ok", "okay"))
 POPUP_CLOSE = _l("para cerrar", "to close")          # "Toca (en cualquier lugar) para cerrar" / "Tap anywhere to close"
 LOBBY_TAB = _l("aventura", "adventure")              # exact; footer tab label, dimmed under lobby popups
 MODES_BUTTON = _l("modos", "modes")                  # exact; lobby bottom-right (OCR often garbles it)
@@ -100,6 +103,7 @@ CONTINUE_BUTTONS = (                                 # buttons that just advance
 DUEL_ROLL = _l("tirar", "roll")                      # exact
 DUEL_STAND = _l("resistir", "stand")                 # exact
 DUEL_SCORE_PREFIX = _l("yo", "me")                   # "Yo 12 / 21"
+DUEL_GAMBLER = _l(en="gambler")
 FLIP_CARDS_PROMPT = _l("voltea 3 de las mismas", "flip 3 identical cards")
 SHOP_REROLL = _l("nueva tirada", "reroll")
 SKILL_REROLL = _l("volver a tirar", "reroll")        # skill pick, with "(1)" uses left below it
@@ -135,6 +139,7 @@ CHALLENGE = _l(("desafiar", "desafio"), "challenge")  # exact (arena/tower/mines
 ARENA_PANEL = _l("desafio de la arena", "arena challenge")  # opponent list title
 FREE_REFRESH = _l("recarga gratis", "free refresh")  # opponent list refresh, only when free
 TOWER_TITLE = _l("torre de los heroes", "tower of heroes")
+CRIMSON_TOWER_TITLE = r"crimson tower [1-9]\d*"
 TOWER_NEXT_FLOOR = _l("proximo piso", "next floor")  # tower victory floors 1-9; en "Next Floor" or just "Next"
 TOWER_NEXT = _l("siguiente", "next")                 # exact; the same button when it reads only "Next"
 TOWER_CLEARED = _l(("felicidades", "enhorabuena"), "congratulations on clearing")  # whole tower done: chest (es guessed)
@@ -144,6 +149,7 @@ AD_TICKETS = _l("boletos de mazmorra", "dungeon tickets")  # watch-ad button, sh
 DOJO = _l("batalla de dojo", "dojo battle")          # modes list card / dojo screen title; en (?)
 DIVE = _l("descenso a", "dungeon dive")              # modes list card "Descenso a la Mazmorra" (OCR: "ala"); en (?)
 DIVE_REWARDS = _l("recompensas", "rewards")          # exact; dungeon dive screen, above the rewards
+DIVE_INTRO_LINES = ("grab loot and reach the", "bottom of the dungeon")
 DOJO_CHEST = _l("reclamar", "claim")                 # exact; dojo progress chest ("Intenta el Dojo N veces")
 MENU_DAILY = _l(("diarias", "recompensas diarias"), ("daily", "daily rewards"))  # exact; top-left menu, wraps "Recompensas / Diarias"; en (?)
 MENU_MAIL = _l("correo", "mail")                     # exact; top-left menu; en (?)
@@ -196,3 +202,18 @@ def detect_language(texts) -> str | None:
         if any(v in n for v in getattr(PATROL, lang) for n in norms):
             return lang
     return None
+
+# Party Expedition: only English artwork/text is supplied for this event. Unseen
+# translations are deliberately unsupported rather than guessed. Canonical skill,
+# stat and path names live in the Expedition policy catalog.
+EXPEDITION_MOVING_COUNTDOWN = r'movingonin([0-9]+)s'  # normalized evidenced English countdown
+
+EXPEDITION_UI = {
+    'party': 'Party Expedition', 'finding': 'Finding Players', 'searching': 'Searching',
+    'ready': 'Ready', 'break': 'Taking a Break', 'combat': 'Expedition', 'round': 'Round',
+    'continue': 'Continue', 'victory': 'Victory', 'defeat': 'Defeat',
+    'claim': 'Tap anywhere to claim', 'rewards': 'Rewards', 'match': 'Match',
+    'exchange': 'Exchange', 'event': 'Event', 'codex': 'Skill Codex',
+    'legendary': 'Legendary', 'power': 'Power Up', 'select': 'Select a',
+    'adventure': 'Adventure', 'start': 'START', 'patrol': 'Patrol',
+}

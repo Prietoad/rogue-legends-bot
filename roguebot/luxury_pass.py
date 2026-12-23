@@ -1,6 +1,6 @@
-"""Fail-closed recognition for the verified Season 25 popup layout.
+"""Fail-closed recognition for the supported Season 25 popup layout.
 
-The template is a 1/10 area-resized copy of the verified static offer fixture.
+The template is a 1/10 area-resized copy of the reconstructed 2.0.6 evidence.
 Only the timer changes; prices, offer geometry and the clear outside area must match.
 """
 from functools import cache

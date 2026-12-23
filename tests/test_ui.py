@@ -102,6 +102,31 @@ def test_full_routine_checkbox_builds_a_full_request(app, monkeypatch):
     assert requests[0].full and requests[0].repeat and not requests[0].loop
 
 
+def test_routine_choices_save_restore_and_reach_start(app, tmp_path, monkeypatch):
+    from roguebot import settings
+    monkeypatch.setattr(app, "settings_path", tmp_path / "settings.json")
+    monkeypatch.setattr("roguebot.ui.threading.Thread", InlineThread)
+    requests = []
+    monkeypatch.setattr(app, "run", lambda request: requests.append(request) or Report([LevelScreen.VICTORY]))
+    previous = app.options()
+    try:
+        app._restore_options({"full": True})
+        assert all(var.get() for var in app.routine_steps.values())
+        for part, var in app.routine_steps.items():
+            var.set(part in ("tower", "dive"))
+        app._save_options()
+        saved = settings.load(app.settings_path)
+        assert saved["routine_parts"] == ["tower", "dive"]
+        app._restore_options({"routine_parts": []})
+        assert not any(var.get() for var in app.routine_steps.values())
+        app._restore_options(saved)
+        app._start()
+        app.root.update()
+        assert requests[0].full and requests[0].routine_parts == ("tower", "dive")
+    finally:
+        app._restore_options(previous)
+
+
 def test_pause_holds_the_run_and_resume_continues_it(app, monkeypatch):
     monkeypatch.setattr("roguebot.ui.threading.Thread", InlineThread)
     paused = []
@@ -383,3 +408,34 @@ def test_log_view_keeps_only_the_last_lines(app, monkeypatch):
         app._append(f"line {i}")
     lines = app.log_view.get("1.0", "end-1c").splitlines()
     assert len(lines) <= 5 and lines[-1] == "line 19"
+
+
+def test_expedition_explicit_role_limits_and_persistence(app, tmp_path, monkeypatch):
+    from roguebot import settings
+    keys = ('mode','preferred_role','expedition_limit','expedition_repeat')
+    before = {k:getattr(app,k).get() for k in keys}
+    monkeypatch.setattr(app,'settings_path',tmp_path/'expedition-settings.json')
+    try:
+        app.mode.set('expedition')
+        app.preferred_role.set('')
+        app.expedition_limit.set('1')
+        assert not app._form_ok()
+        app.preferred_role.set('Support')
+        assert app._form_ok()
+        app.expedition_limit.set('0')
+        assert not app._form_ok()
+        app.expedition_limit.set('3')
+        app.expedition_repeat.set(True)
+        app._save_options()
+        saved=settings.load(app.settings_path)
+        assert saved['preferred_role']=='Support' and saved['expedition_limit']=='3'
+        app.preferred_role.set('')
+        app.expedition_limit.set('1')
+        app.expedition_repeat.set(False)
+        app._restore_options(saved)
+        assert app.preferred_role.get()=='Support'
+        assert app.expedition_limit.get()=='3' and app.expedition_repeat.get()
+        app._restore_options({'preferred_role':'invalid','expedition_limit':'0'})
+        assert app.preferred_role.get()=='Support' and app.expedition_limit.get()=='3'
+    finally:
+        for k,v in before.items():getattr(app,k).set(v)

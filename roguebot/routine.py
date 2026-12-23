@@ -5,32 +5,38 @@ Each part spends its tickets/attempts; a part that gets stuck is reported as fai
 routine goes on with the next one."""
 
 import logging
+import re
 import time
 from pathlib import Path
 from typing import Callable
 
 import cv2
 
-from roguebot import config, labels as L
-from roguebot.build import Build, BuildState, offer_is_unfavorable, shop_order
+from roguebot import config, labels as L, settings
+from roguebot.build import Build
 from roguebot.device import Device
 from roguebot.mode_screens import (FightResult, DojoScreen, dojo_unavailable, back_arrow, daily_claim, fight_in_progress, fight_skip, free_donation, parse_patrol, parse_quick_patrol, guild_hall, guild_hall_donate, guild_screen, guild_vault, in_guild, is_guild_map, is_modes_list, mail_claim_all, menu_entry, mode_closed, mode_entry, parse_arena, parse_arena_opponents,
-                                   parse_dive, dive_confirmation, dive_spending_prompt, parse_dojo, parse_dungeon_popup, parse_fight_result, parse_raid,
-                                   parse_skill_choice, parse_tower, personal_vault_claim, pick_opponent,
+                                   DIVE_UNVERIFIED_COST, parse_dive, dive_confirmation, dive_modifiers_continue, dive_spending_prompt,
+                                   is_dive_intro, is_dive_menu, is_crimson_tower_title, spending_prompt,
+                                   parse_dojo, parse_dungeon_popup, parse_fight_result, parse_raid,
+                                   parse_skill_choice, parse_tower, tower_fight_in_progress, TowerScreen, personal_vault_claim, pick_opponent,
                                    quick_patrol_close, quick_patrol_open, vip_cards_icon, vip_claim_all,
                                    web_back_to_shop, web_claim_now, web_collected, web_daily_claim, web_free_spin,
-                                   web_page_ready, web_wheel_spin, web_you_won)
+                                   web_page_ready, web_wheel_spin, web_you_won, weekly_silver_vault, vault_reward_claim)
+from roguebot.mode_picker import ModeSkillPicker
 from roguebot.navigation import NavigationError, Navigator, _still_there
 from roguebot.play import PlayError
+from roguebot.request import ROUTINE_PARTS
+from roguebot.mode_screens import is_tower_pouch, tower_pouch_continue
 from roguebot.screens import (LevelScreen, classify_level_screen, close_button, close_button_any_size, is_loading,
-                              parse_energy, parse_lobby, parse_skill_cards, popup_close, rarity_name, skill_reroll, vault_cinematic)
-from roguebot.skills import Catalog, Skill
+                              daily_login_close, parse_energy, parse_lobby, popup_close, vault_cinematic)
+from roguebot.skills import Catalog
 from roguebot.vision import Ocr, Text, find
 
 log = logging.getLogger(__name__)
-DEBUG_DIR = Path("debug")
+DEBUG_DIR: Path | None = None  # optional source/test override
 
-PARTS = ("daily", "vip", "mail", "patrol", "arena", "dojo", "tower", "dive", "mines", "pets", "raid", "donate", "vault")
+PARTS = tuple(part for part in ROUTINE_PARTS if part != "daily_spin")  # one browser visit
 MODE_PARTS = ("arena", "dojo", "tower", "dive", "mines", "pets")  # run from the modes list without going back to the lobby
 GUILD_PARTS = ("raid", "donate", "vault")  # stay on the guild map between these
 MAX_BACK_STEPS = 8   # screens to back out of (popups, arena panel, mode screen) to reach the modes list
@@ -47,6 +53,14 @@ class StuckError(NavigationError):
     routine at the next part."""
 
 
+class DiveRecoveryBlocked(RuntimeError):
+    """Dive could not verify a safe return; stop without generic recovery or retries."""
+
+
+class VaultRecoveryBlocked(RuntimeError):
+    """A vault transition was not verified; leave the screen for manual recovery."""
+
+
 class Routine:
     def __init__(self, device: Device, ocr: Ocr, nav: Navigator, ads: bool = False,
                  play_level: Callable[[], object] | None = None, build: Build = Build(),
@@ -61,9 +75,12 @@ class Routine:
         self.nav = nav
         self.patrol_wait: float | None = None  # set by patrol(): seconds until it is worth opening again
         self._pushed = None  # one frame put back so a guild-map read can be used twice
+        self._dive_recovery_blocked = False
+        self._tower_exhausted = False
+        self._tower_chest_pending = False
 
-    def run_parts(self, progress: dict | None = None) -> list[tuple[str, str]]:
-        """Run every part in order; returns (part, status) pairs.
+    def run_parts(self, progress: dict | None = None, *, selected: tuple[str, ...] | None = None) -> list[tuple[str, str]]:
+        """Run selected parts in their usual order; returns (part, status) pairs.
 
         `progress` outlives an emulator restart (make_runner's state): parts already finished are not
         run again, so the routine resumes at the part that was running. A part that keeps breaking the
@@ -72,11 +89,20 @@ class Routine:
         results = progress.setdefault("parts", [])
         tries = progress.setdefault("part_tries", {})
         finished = {part for part, _ in results}
-        steps = {"arena": self.arena, "dojo": self.dojo, "dive": self.dive, "daily": self.daily, "mail": self.mail,
+        enabled = ROUTINE_PARTS if selected is None else selected
+        daily_part = "daily" if "daily" in enabled else "daily_spin"
+        order = tuple(daily_part if part == "daily" else part for part in PARTS)
+        parts = tuple(part for part in order if part in enabled)
+        daily = self.daily if "daily_spin" in enabled else lambda: self.daily(spin=False)
+        if progress.get("tower_return_pending"):
+            self.nav.go_to_lobby()
+            progress.pop("tower_return_pending")
+        steps = {"arena": self.arena, "dojo": self.dojo, "dive": self.dive, "daily": daily, "mail": self.mail,
+                 "daily_spin": lambda: self.daily(collect=False),
                  "tower": self.tower, "mines": lambda: self.dungeon(L.MINES),
                  "pets": lambda: self.dungeon(L.PETS), "raid": self.raid, "vip": self.vip, "patrol": self.patrol,
                  "donate": self.donate, "vault": self.vault}
-        for part, following in zip(PARTS, PARTS[1:] + (None,)):
+        for part, following in zip(parts, parts[1:] + (None,)):
             if part in finished:
                 continue
             tries[part] = tries.get(part, 0) + 1
@@ -91,17 +117,25 @@ class Routine:
                 log.error("Routine: %s failed: %s", part, e)
                 status = FAILED
             results.append((part, status))
+            if self._dive_recovery_blocked:
+                raise DiveRecoveryBlocked("Dungeon Dive return to modes was not verified; manual recovery required")
+            if part == "tower" and self._tower_exhausted:
+                progress["tower_return_pending"] = True
             # Stay in the modes tab between modes, and on the guild map between raid, donation and vault.
             # The lobby otherwise (after daily, before the raid, and before the levels).
             if part in GUILD_PARTS and following in GUILD_PARTS and self._back_to_guild():
                 continue
-            if not (part in MODE_PARTS and following in MODE_PARTS and self._back_to_modes()):
-                try:
-                    self.nav.go_to_lobby()
-                except NavigationError as e:  # the next part goes back to the lobby itself
-                    log.error("Routine: could not get back to the lobby after %s: %s", part, e)
-                    if status == FAILED:  # stuck where the part broke: every next part would fail the same way
-                        raise StuckError(f"Stuck after {part} failed: {e}") from e
+            if part in MODE_PARTS and following in MODE_PARTS and self._back_to_modes():
+                progress.pop("tower_return_pending", None)
+                continue
+            try:
+                self.nav.go_to_lobby()
+            except NavigationError as e:
+                log.error("Routine: could not verify a return after %s: %s", part, e)
+                if status == FAILED or progress.get("tower_return_pending"):
+                    raise StuckError(f"Stuck after {part}: {e}") from e
+            else:
+                progress.pop("tower_return_pending", None)
         return results
 
     # --- parts ---------------------------------------------------------------------------
@@ -152,30 +186,38 @@ class Routine:
         Floor-index changes and observed fights reset the elapsed stall timer. Repeated reads
         of the same victory without a transition eventually fail; advancing floors have no action cap.
         """
+        self._tower_exhausted = False
+        self._tower_chest_pending = False
         self._open_mode(L.TOWER)
         climbing = False  # Next was tapped: the next floor follows, the tower menu does not
         last_floor = None
         progress_at = time.monotonic()
         while True:
             if not climbing:
-                screen = self._wait_for(lambda img, texts: self._claim_or(texts, self._tower_or_chest), "tower screen")
+                screen = self._wait_for(
+                    lambda img, texts: (self._tower_or_chest(texts) if is_tower_pouch(texts)
+                                        else self._claim_or(texts, self._tower_or_chest)),
+                    "tower screen")
                 if screen.tickets < 1:
-                    log.info("Tower: no tickets left")
-                    return DONE
+                    return self._finish_tower_exhausted()
                 log.info("Tower: challenge (%d tickets)", screen.tickets)
-                self._press(screen.challenge)
+                self._press(screen.challenge, lambda texts: (
+                    (current := parse_tower(texts)) is None or current.tickets != screen.tickets))
             img, texts = self._capture()
             # A skip can finish before a Round frame is observed. Its floor index is progress too.
-            floor = tuple(t.norm for t in texts if "tower of heroes" in t.norm or "floor" in t.norm)
+            floor = self._tower_floor(texts)
             self._push(img, texts)
-            now = time.monotonic()
-            if floor and floor != last_floor:
-                last_floor, progress_at = floor, now
-            result = self._fight(next_floor=True)
+            result = self._fight(next_floor=True, after_next=climbing)
+            if isinstance(result, TowerScreen):
+                if not result.tickets:
+                    return self._finish_tower_exhausted()
+                climbing = False
+                continue
             if not result.victory:
                 return DONE
+            if any(floor) and floor != last_floor:
+                last_floor, progress_at = floor, time.monotonic()
             if result.next_floor:
-                log.info("Tower: next floor")
                 climbing = True
             else:
                 log.info("Tower: floor cleared")  # Okay, then the chest if the tower is done
@@ -184,6 +226,22 @@ class Routine:
                 progress_at = time.monotonic()
             elif time.monotonic() - progress_at >= config.MODE_FIGHT_TIMEOUT:
                 self._fail("Tower did not finish: stuck on the same result")
+
+    def _finish_tower_exhausted(self) -> str:
+        log.info("Tower: no tickets left")
+        self._tower_exhausted = True
+        return DONE
+
+    @staticmethod
+    def _tower_floor(texts: list[Text]) -> tuple[str | None, int | None]:
+        title = next((t.norm for t in texts if is_crimson_tower_title(t)
+                      or re.fullmatch(r"(?:tower of heroes|torre de los heroes) \d+", t.norm)), None)
+        floor = next((int(m[1]) for t in texts if (m := re.fullmatch(r"(?:floor|piso)\s*(\d+)", t.norm))), None)
+        return title, floor
+
+    @staticmethod
+    def _tower_loading(texts: list[Text]) -> bool:
+        return any(t.norm.rstrip(".…").strip() in L.LOADING.variants for t in texts)
 
     def dungeon(self, label: L.Label) -> str:
         """Crystal Mines / Pet Kingdom: challenge the shown (highest) difficulty; after a defeat,
@@ -249,10 +307,20 @@ class Routine:
         """Spend only verified Dive tickets, one attempt at a time; never refill or watch ads."""
         if not self._open_mode(L.DIVE):
             return SKIPPED
+        self._dive_recovery_blocked = False
         previous = None
         for _ in range(3):  # daily capacity is exactly two tickets
-            img, texts = self._dive_main_frame()
-            screen = parse_dive(texts, img)
+            img, texts = self._dive_main_frame(returning=previous is not None)
+            if is_modes_list(texts):
+                return self._dive_exit(img, texts)
+            screen = self._dive_screen(img, texts)
+            for _ in range(3):
+                if screen is None or screen.reason != DIVE_UNVERIFIED_COST:
+                    break
+                log.info("Dungeon Dive: re-reading the Challenge cost before exiting")
+                time.sleep(config.POLL_INTERVAL)
+                img, texts = self._capture()
+                screen = self._dive_screen(img, texts)
             if screen is None or screen.tickets is None or screen.reason:
                 return self._dive_exit(img, texts, screen.reason if screen else "unrecognized Dive main screen")
             if previous is not None and screen.tickets != previous - 1:
@@ -266,7 +334,7 @@ class Routine:
             log.info("Dungeon Dive finished: %s", self.play_level().value)
         return DONE
 
-    def _dive_main_frame(self):
+    def _dive_main_frame(self, *, returning=False):
         deadline = time.monotonic() + SCREEN_TIMEOUT
         dismissed = False
         while True:
@@ -277,70 +345,145 @@ class Routine:
                 self.device.tap(*state.tap)
                 dismissed = True
                 continue
-            if is_loading(texts) and time.monotonic() < deadline:
-                time.sleep(config.POLL_INTERVAL)
+            settling = (returning and is_dive_menu(texts) and not spending_prompt(texts)
+                        and not find(texts, L.OK, exact=True)
+                        and not any(t.norm in ("cancel", "cancelar") for t in texts)
+                        and parse_dive(texts, img) is None)
+            if (is_loading(texts) or settling) and time.monotonic() < deadline:
+                time.sleep(min(config.POLL_INTERVAL, max(0, deadline - time.monotonic())))
                 continue
             return img, texts
 
-    def _dive_exit(self, img, texts, reason="") -> str:
+    def _dive_exit(self, img, texts, reason="", *, read_only=False) -> str:
         if reason:
             log.warning("Dungeon Dive: safe exit: %s", reason)
-            DEBUG_DIR.mkdir(exist_ok=True)
-            stem = DEBUG_DIR / f"dive_guard_{time.strftime('%Y%m%d_%H%M%S')}"
-            if img is not None:
-                cv2.imwrite(str(stem.with_suffix(".png")), img)
-            stem.with_suffix(".txt").write_text(reason + "\n" + "\n".join(t.text for t in texts),
-                                                  encoding="utf-8")
-        self.device.back()  # back out of the mode/prompt; never a price or refill control
+            self._save_guard("dive_guard", img, texts, reason)
+        self._recover_dive(img, texts, read_only=read_only)
         return DONE
+
+    def _save_guard(self, name, img, texts, reason):
+        directory = self._debug_dir()
+        stem = directory / f"{name}_{time.strftime('%Y%m%d_%H%M%S')}"
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            stem.with_suffix(".txt").write_text(reason + "\n" + "\n".join(t.text for t in texts), encoding="utf-8")
+            if img is not None and not cv2.imwrite(str(stem.with_suffix(".png")), img):
+                log.warning("Could not save screenshot at %s", stem.with_suffix(".png"))
+        except (OSError, cv2.error) as e:
+            log.warning("Could not save diagnostics at %s: %s", stem, e)
+        return stem
+
+    def _recover_dive(self, img, texts, *, read_only=False) -> bool:
+        """Use one evidenced menu arrow, then verify fresh frames. Never Android Back.
+
+        Unknown prompts and failed dismissals are bounded read-only failures. Latch
+        them so the routine's subsequent generic recovery cannot reinterpret the
+        same enemy preview as a fight or retry the failed input.
+        """
+        self._dive_recovery_blocked = True
+        tapped = False
+        for attempt in range(4):
+            foreground = getattr(self.device, "foreground_package", None)
+            if foreground:
+                try:
+                    package = foreground()
+                except Exception:
+                    log.warning("Dungeon Dive: foreground unavailable; stopping recovery")
+                    return False
+                if package and package != config.PACKAGE:
+                    log.warning("Dungeon Dive: another app in front (%s); stopping recovery", package)
+                    return False
+            if is_modes_list(texts):
+                log.info("Dungeon Dive: recovery verified the modes list")
+                self._dive_recovery_blocked = False
+                self._push(img, texts)
+                return True
+            if not (read_only or tapped) and parse_dive(texts, img) is not None:
+                back = back_arrow(img) if img is not None else None
+                if back:
+                    self.device.tap(*back)
+                    tapped = True
+            if attempt < 3:
+                time.sleep(config.POLL_INTERVAL)
+                img, texts = self._capture()
+        log.warning("Dungeon Dive: modes list not verified; stopping recovery")
+        return False
 
     def _dive_start(self) -> bool:
         deadline = time.monotonic() + SCREEN_TIMEOUT
         confirmed = False
+        saw_intro = False
+        modifiers_sent = False
         while True:
             img, texts = self._capture()
-            # The only accepted prompt is an explicit ticket-only confirmation.
-            confirm = dive_confirmation(texts)
             if img is None or getattr(img, "shape", None) != (2560, 1440, 3):
-                self._dive_exit(img, texts, "unreadable screenshot after Challenge")
+                self._dive_exit(img, texts, "unreadable screenshot after Challenge", read_only=True)
                 return False
-            if confirm is not None and not confirmed:
-                self._tap(confirm)
-                confirmed = True
-            elif dive_spending_prompt(texts):
-                self._dive_exit(img, texts, "spending/refill/ad prompt after Challenge")
+            if dive_spending_prompt(texts):
+                self._dive_exit(img, texts, "spending/refill/ad prompt after Challenge", read_only=True)
                 return False
+            # A ticket-only confirmation is allowed once, before the automatic intro.
+            confirm = dive_confirmation(texts)
+            prompt = find(texts, L.OK, exact=True) or any(t.norm in ("cancel", "cancelar") for t in texts)
+            if (confirm or prompt) and (confirm is None or confirmed or saw_intro or modifiers_sent):
+                self._dive_exit(img, texts, "unexpected confirmation after Challenge", read_only=True)
+                return False
+            # The last captured frame can confirm entry. The deadline still gates input.
+            expired = time.monotonic() >= deadline
+            if confirm is not None:
+                if not expired:
+                    self._tap(confirm)
+                    confirmed = True
+            elif is_dive_intro(texts):
+                if not saw_intro:
+                    log.info("Dungeon Dive: automatic intro observed; waiting for board or skills")
+                    saw_intro = True
+            elif any(line in t.norm for t in texts for line in L.DIVE_INTRO_LINES):
+                # The intro advances automatically. Uncertain artwork/overlay OCR
+                # authorizes no input, but also must not abort before it clears.
+                # Keep the original entry deadline and block late confirmations.
+                if not saw_intro:
+                    log.info("Dungeon Dive: intro text with uncertain surrounding OCR; waiting without input")
+                saw_intro = True
             elif is_loading(texts) or parse_dive(texts, img) is not None:
                 pass  # transient/stale main frame: no repeated Challenge tap
-            elif img is not None:
-                state = classify_level_screen(img, texts)
-                # Hand off only after a legitimate board/intro/skill screen appears.
-                # Currency or other prompt text must never reach Player's generic actions.
-                intro = find(texts, L.LEVEL_MODIFIERS, exact=True) and find(texts, L.CONTINUE, exact=True)
-                if intro or state.kind in (LevelScreen.BOARD_READY, LevelScreen.AUTO_PLAY,
-                                            LevelScreen.SKILL_PICK):
-                    return True  # Player reads a fresh screenshot and keeps its build/reroll behavior
-                self._dive_exit(img, texts, "unexpected or spending prompt after Challenge")
-                return False
+            elif modifier := dive_modifiers_continue(texts):
+                if not expired and not modifiers_sent:
+                    self._tap(modifier)
+                    modifiers_sent = True
+                    log.info("Dungeon Dive: Level Modifiers Continue dispatched; waiting for board or skills")
             else:
-                self._dive_exit(img, texts, "unreadable screen after Challenge")
+                state = classify_level_screen(img, texts)
+                if (state.kind in (LevelScreen.BOARD_READY, LevelScreen.AUTO_PLAY)
+                      or state.kind is LevelScreen.SKILL_PICK and state.tap is not None):
+                    log.info("Dungeon Dive: observed %s; handing off to Player", state.kind.value)
+                    return True  # Player reads a fresh screenshot and keeps its build/reroll behavior
+                # The intro banner can fade out before the modifiers panel is drawn.
+                if not expired and not (saw_intro and not modifiers_sent and state.kind is LevelScreen.UNKNOWN):
+                    self._dive_exit(img, texts, "unexpected screen after Challenge", read_only=True)
+                    return False
+            if expired:
+                if modifiers_sent:
+                    reason = "timed out waiting for board or skills after Level Modifiers Continue"
+                elif saw_intro:
+                    reason = "timed out waiting for board or skills after Dive intro"
+                else:
+                    reason = "Dive did not start after one Challenge tap"
+                self._dive_exit(img, texts, reason, read_only=saw_intro or modifiers_sent)
                 return False
-            if time.monotonic() >= deadline:
-                self._dive_exit(img, texts, "Dive did not start after one Challenge tap")
-                return False
-            time.sleep(config.POLL_INTERVAL)
+            time.sleep(min(config.POLL_INTERVAL, max(0, deadline - time.monotonic())))
 
     def _dive_screen(self, img, texts: list[Text]):
-        return parse_dive(texts, img)
+        return parse_dive(texts, img, self.ocr)
 
-    def daily(self) -> str:
+    def daily(self, *, collect: bool = True, spin: bool = True) -> str:
         """Lobby ≡ menu → Daily Rewards → the web store.
 
         Wait until the page is up, claim the daily reward, scroll down and take the free spin,
         then Back to the game. VIP runs after this. The popup is closed (its ✕) before this
         returns, including when the browser never opens.
         """
-        if not self._open_menu(L.MENU_DAILY):
+        if not (collect or spin) or not self._open_menu(L.MENU_DAILY):
             return SKIPPED
         try:
             texts = self._wait_for(lambda img, texts: find(texts, L.DAILY_TITLE) and texts, "daily rewards popup")
@@ -350,7 +493,7 @@ class Routine:
                 return DONE
             self._tap(claim)
             try:
-                self._claim_web_daily()
+                self._claim_web_daily(collect=collect, spin=spin)
             except NavigationError:
                 log.info("Daily rewards: web claim not finished; returning to the game")
             finally:
@@ -381,7 +524,7 @@ class Routine:
         self._tap(back)
         self._until(lambda t: True if title(t) is None else None, config.WEB_POPUP_TIMEOUT)
 
-    def _claim_web_daily(self) -> None:
+    def _claim_web_daily(self, *, collect: bool = True, spin: bool = True) -> None:
         """Claim Now opens the shop, Collect takes the day, then the free wheel is spun.
 
         "Claim Now" only navigates. The shop opens on the Daily Rewards cards, so Collect is
@@ -396,8 +539,10 @@ class Routine:
                                timeout=config.WEB_PAGE_TIMEOUT)
         self._push(None, ready)
         self._open_shop_from_claim_now()
-        self._collect_day()
-        self._spin_free_wheel()
+        if collect:
+            self._collect_day()
+        if spin:
+            self._spin_free_wheel()
 
     def _open_shop_from_claim_now(self) -> None:
         """Tap Claim Now when the landing page is up. A shop that is already showing is kept."""
@@ -558,10 +703,15 @@ class Routine:
     def _debug_shot(self, img, name: str) -> None:
         if img is None:
             return
-        DEBUG_DIR.mkdir(exist_ok=True)
-        path = DEBUG_DIR / f"{name}_{time.strftime('%Y%m%d_%H%M%S')}.png"
+        directory = self._debug_dir()
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / f"{name}_{time.strftime('%Y%m%d_%H%M%S')}.png"
         cv2.imwrite(str(path), img)
         log.info("Daily rewards: saved %s", path)
+
+    @staticmethod
+    def _debug_dir() -> Path:
+        return DEBUG_DIR if DEBUG_DIR is not None else settings.debug_dir(Path("debug"))
 
     def mail(self) -> str:
         """Lobby ≡ menu → "Correo" → "Reclamar todo" (never "Eliminar todo"); claim popups; ✕."""
@@ -588,9 +738,22 @@ class Routine:
                 log.info("Raid: no attempts left")
                 return DONE
             log.info("Raid: %d attempts left", screen.attempts)
-            self._press(screen.challenge)
+            log.info("Raid: Challenge dispatched at %s", screen.challenge.center)
+            self._press(screen.challenge, first_read=self._raid_challenge_frame)
             self._fight()
         self._fail("Raid did not run out of attempts")
+
+    def _raid_challenge_frame(self, img, texts):
+        if screen := parse_raid(texts):
+            observed = f"Raid menu, {screen.attempts} attempts"
+        elif parse_fight_result(texts):
+            observed = "fight result"
+        elif fight_in_progress(texts):
+            observed = "fight in progress"
+        else:
+            observed = "loading" if is_loading(texts) else "unrecognized screen"
+        log.info("Raid: first frame after Challenge: %s", observed)
+        self._save_guard("raid_after_challenge", img, texts, observed)
 
     def patrol(self) -> str:
         """Patrulla (lobby): claim the reward once the counter reaches PATROL_CLAIM_AFTER (2 h; it stops
@@ -654,7 +817,7 @@ class Routine:
         return DONE
 
     def vault(self) -> str:
-        """Guild Vault: the free daily personal claim. No gem button. Skipped outside a guild."""
+        """Handle the weekly silver safe, when present, before the free personal claim."""
         if not self._open_guild():
             log.info("Guild vault: not in a guild")
             return SKIPPED
@@ -663,43 +826,93 @@ class Routine:
             building = self._wait_for(lambda img, texts: guild_vault(texts), "guild vault")
         log.info("Guild vault: opening")
         self._tap(building)
-        claim = None
         deadline = time.monotonic() + SCREEN_TIMEOUT
-        while time.monotonic() < deadline:
-            _, texts = self._capture()
-            claim = personal_vault_claim(texts)
-            if claim or (find(texts, L.PERSONAL_VAULT) and not claim):
+        opened = False
+        weekly_reward = None
+        while True:
+            img, texts = self._capture()
+            claimed = weekly_reward is not None
+            if time.monotonic() >= deadline:
+                expected = ("weekly reward after opening the silver safe" if opened and not claimed
+                            else "personal vault after weekly reward" if claimed else "Guild Vault screen")
+                self._vault_blocked(img, texts, f"timed out waiting for {expected}")
+            if (not opened or claimed) and guild_screen(texts) and not is_guild_map(texts):
                 break
-            if is_loading(texts):
-                deadline = max(deadline, time.monotonic() + SCREEN_TIMEOUT)
-            time.sleep(config.POLL_INTERVAL)
+            if not is_guild_map(texts) and spending_prompt(texts):
+                self._vault_blocked(img, texts, "unexpected spending prompt")
+            if not opened:
+                point = weekly_silver_vault(img, texts)
+                if point is not None:
+                    opened = True
+                    log.info("Guild vault: opening the weekly silver safe")
+                    self.device.tap(*point)
+            elif not claimed:
+                reward = vault_reward_claim(texts)
+                if reward is not None:
+                    weekly_reward = tuple(t.norm for t in texts)
+                    log.info("Guild vault: claiming the weekly silver reward")
+                    self._tap(reward)
+            time.sleep(min(config.POLL_INTERVAL, max(0, deadline - time.monotonic())))
+        claim = personal_vault_claim(texts)
         if not claim:
             log.info("Guild vault: no free daily personal claim")
         else:
             log.info("Guild vault: daily personal claim")
             self._tap(claim)
-            self._wait_change(lambda t: personal_vault_claim(t) is None)
-        self._leave_guild()
+        self._leave_guild(verify=True, after_claim=claim is not None, weekly_reward=weekly_reward)
         return DONE
 
-    def _leave_guild(self) -> None:
+    def _vault_blocked(self, img, texts, reason) -> None:
+        path = self._save_guard("vault_guard", img, texts, reason)
+        raise VaultRecoveryBlocked(f"Guild Vault: {reason} (diagnostics: {path})")
+
+    def _leave_guild(self, *, verify=False, after_claim=False, weekly_reward=None) -> None:
         """Close the vault (or the hall) and leave the guild map by the bottom-left arrow.
 
         One back from the vault returns to the map. The next back leaves the map for the
         main screen. The arrow is the same bottom-left button as the star list's.
         """
+        backed_out = set()
+        dismissed = False
+        cinematic_dismissed = False
+        login_dismissed = False
         for _ in range(MAX_BACK_STEPS):
             img, texts = self._capture()
-            if vault_cinematic(img, texts):
+            if parse_lobby(texts) and not any(t.norm == "daily login" for t in texts):
+                return
+            if verify and True in backed_out and not login_dismissed:
+                close = daily_login_close(img, texts)
+                if close is not None:
+                    login_dismissed = True
+                    log.info("Closing Daily Login popup after leaving the guild")
+                    self.device.tap(*close)
+                    time.sleep(config.UI_SETTLE)
+                    continue  # A dispatched close is not verified lobby recovery.
+            if verify and after_claim and personal_vault_claim(texts) is not None:
+                time.sleep(config.POLL_INTERVAL)
+                continue
+            if (verify and after_claim and not dismissed and tuple(t.norm for t in texts) != weekly_reward
+                    and (reward := vault_reward_claim(texts)) is not None):
+                dismissed = True
+                self._tap(reward)
+                continue
+            if weekly_reward is None and not cinematic_dismissed and vault_cinematic(img, texts):
+                cinematic_dismissed = True
                 self.device.tap(config.SCREEN_SIZE[0] // 2, config.SCREEN_SIZE[1] // 2)
                 time.sleep(config.UI_SETTLE)
                 continue
-            if parse_lobby(texts) or not guild_screen(texts):
+            if guild_screen(texts):
+                on_map = is_guild_map(texts)
+                if not verify or on_map not in backed_out:
+                    backed_out.add(on_map)
+                    back = back_arrow(img) if img is not None else None
+                    log.info("Leaving the guild")
+                    self.device.tap(*(back or config.LIST_BACK))
+            elif not verify:
                 return
-            back = back_arrow(img) if img is not None else None
-            log.info("Leaving the guild")
-            self.device.tap(*(back or config.LIST_BACK))
             time.sleep(config.UI_SETTLE)
+        if verify:
+            self._vault_blocked(img, texts, "guild exit could not be verified")
 
     def vip(self) -> str:
         """VIP cards: "Reclamar todo" (daily rewards). A grey button (already claimed) ignores the tap."""
@@ -725,6 +938,8 @@ class Routine:
             self.nav.go_to_lobby()
             self.device.tap(*config.MODES_BUTTON)
             texts = self._wait_for(lambda img, texts: is_modes_list(texts) and texts, "modes list")
+        # A newly verified modes list ends any failed Dive recovery context.
+        self._dive_recovery_blocked = False
         scrolled = False
         for _ in range(config.MODES_MAX_SCROLLS):  # the list keeps its scroll: back to the top (Arena)
             if find(texts, L.ARENA, exact=True):
@@ -823,11 +1038,21 @@ class Routine:
         was unreachable. The fight is waited out and its result dismissed first; then the
         tower screen's ← can be tapped.
         """
+        if self._dive_recovery_blocked:
+            return False
         idle = 0
         for _ in range(MAX_BACK_STEPS * 4):
             img, texts = self._capture()
             if is_modes_list(texts):
+                self.nav.tower_pouch_sent = False
                 return True
+            if self._tower_chest_pending and is_tower_pouch(texts):
+                self._tower_or_chest(texts)
+                time.sleep(config.UI_SETTLE)
+                continue
+            # Dive's enemy preview is a menu even when generic fight OCR matches.
+            if parse_dive(texts, img) is not None:
+                return self._recover_dive(img, texts)
             if fight_in_progress(texts) or parse_fight_result(texts):
                 log.info("Finishing the fight before leaving the mode")
                 self._push(img, texts)  # _fight decides on this frame, not the one after it
@@ -874,7 +1099,7 @@ class Routine:
             else:
                 time.sleep(config.POLL_INTERVAL)
 
-    def _fight(self, next_floor: bool = False) -> FightResult:
+    def _fight(self, next_floor: bool = False, *, after_next: bool = False) -> FightResult | TowerScreen:
         """Wait out a mode/raid fight, picking skills (Dojo, raid) by the build when asked.
 
         Skip is off unless the run asked for it. Even then only the green Skip is tapped, once,
@@ -886,15 +1111,22 @@ class Routine:
         ranking a level uses, while the button still shows free uses ("(1)"). A gem price is never tapped.
         """
         deadline = time.monotonic() + config.MODE_FIGHT_TIMEOUT
-        state, learned = BuildState(), None  # skills taken in this fight; the last offer learned
+        picker = ModeSkillPicker(self.build, self.catalog)
         skipped = False
-        rerolled_offer = None  # this offer was already rerolled (a missed tap must not spin forever)
         loading_since = None
         saw_fight = False  # a round, a skill step, or Loading came up before the result
+        loading = self._tower_loading if next_floor else is_loading
+        in_progress = tower_fight_in_progress if next_floor else fight_in_progress
         img = None
         while True:
             img, texts = self._capture()
-            if is_loading(texts):
+            if next_floor:
+                menu = parse_tower(texts)
+                if menu is not None and (after_next or not menu.tickets):
+                    if menu.tickets:
+                        self._push(img, texts)
+                    return menu
+            if loading(texts):
                 saw_fight = True
                 if loading_since is None:
                     loading_since = time.monotonic()
@@ -909,16 +1141,17 @@ class Routine:
                 log.info("Fight finished: %s", "victory" if result.victory else "defeat")
                 use_next = next_floor and result.victory and result.next_floor
                 self._tap(result.next_floor if use_next else result.button)
-                if use_next:  # the next fight follows: never read this win again on a stale frame
-                    # Leaving the victory (a round, or Loading) means the next floor started.
-                    # The victory still being up means the tap did not start a fight.
-                    started = self._result_cleared()
+                if use_next:
+                    log.info("Tower: next floor")
+                    transition = self._after_tower_next(self._tower_floor(texts))
+                    if isinstance(transition, TowerScreen):
+                        return transition
                     return FightResult(True, result.button, result.next_floor,
-                                       saw_fight=saw_fight or started)
+                                       saw_fight=saw_fight or transition)
                 return FightResult(result.victory, result.button, saw_fight=saw_fight)
             if time.monotonic() >= deadline:
                 break
-            saw_fight = True  # round counter, skill step, or the tower floor HUD
+            saw_fight = saw_fight or in_progress(texts)
             if self.skip_fights and not skipped:
                 button = fight_skip(img, texts)
                 if button:
@@ -931,57 +1164,44 @@ class Routine:
             if not choice:
                 time.sleep(config.POLL_INTERVAL)
                 continue
-            skills = self._choice_skills(texts, choice)
-            reroll = skill_reroll(texts)
-            offer = tuple(s.name for s in skills)
-            picks = choice.needed - choice.chosen
-            if (choice.chosen == 0 and reroll is not None and offer != rerolled_offer
-                    and offer_is_unfavorable(skills, self.build, state, picks)):
-                log.info("No wanted skill in %s: rerolling", [s.name for s in skills])
-                rerolled_offer = offer
-                self._tap(reroll)
-                continue
-            order = shop_order(skills, self.build, state, can_reroll=False)  # wanted first, then rarest
-            if choice.chosen < choice.needed:
-                if choice.chosen >= len(choice.cards) or choice.chosen >= len(order):
-                    self._fail("Skill cards not recognized", img)
-                skill = skills[order[choice.chosen]]
-                log.info("Skill: %s (%s, %s, %s)", skill.name, skill.rarity, skill.damage_type or "-", skill.role or "-")
-                self.device.tap(*choice.cards[order[choice.chosen]])
+            offer = picker.read(texts, choice)
+            self.catalog = picker.catalog
+            action = picker.action(offer)
+            if action is None:
+                self._fail("Skill cards not recognized", img)
+            if action.kind == "pick":
+                skill = action.skill
+                log.info("Skill: %s (%s, %s, %s)", skill.name, skill.rarity,
+                         skill.damage_type or "-", skill.role or "-")
+                self.device.tap(*action.target)
             else:
-                offer = tuple(s.name for s in skills)
-                if offer != learned:  # the same offer again = the Learn tap did not land: count it once
-                    for i in order[:choice.needed]:
-                        state.take(skills[i])
-                learned = offer
-                rerolled_offer = None  # the next skill step gets its own free reroll
-                self._tap(choice.learn)
+                if action.kind == "reroll":
+                    log.info("No wanted skill in %s: rerolling", [s.name for s in offer.skills])
+                self._tap(action.target)
         self._fail("Fight did not finish", img)
-
-    def _choice_skills(self, texts: list[Text], choice) -> list[Skill]:
-        """The skills on a Dojo / raid pick, in the order of choice.cards. A card whose name was not read
-        counts by its rarity only (the build never wants it)."""
-        below = config.SKILL_CARD_TAP_BELOW_RARITY
-        named = {c.tag.center[1] + below: c for c in parse_skill_cards(texts)}
-        rarities = {t.center[1] + below: r for t in texts if (r := rarity_name(t))}
-        skills = []
-        for _, y in choice.cards:
-            card = named.get(y)
-            if card:
-                if self.catalog is None:
-                    self.catalog = Catalog()
-                skills.append(self.catalog.lookup(card.name, card.description, card.rarity, L.active_language()))
-            else:
-                skills.append(Skill("?", None, rarities.get(y, ""), None, "", ""))
-        return skills
 
     def _tower_or_chest(self, texts: list[Text]):
         """Tower screen, or (after clearing a whole tower) open the "Congrats" reward chest."""
         if find(texts, L.TOWER_CLEARED):
-            log.info("Tower cleared: opening the reward chest")
-            self.device.tap(*config.TOWER_CHEST)
+            if not self._tower_chest_pending:
+                self._tower_chest_pending = True
+                self.nav.tower_pouch_sent = False
+                log.info("Tower cleared: opening the reward chest")
+                self.device.tap(*config.TOWER_CHEST)
             return None
-        return parse_tower(texts)
+        if self._tower_chest_pending and (reward := tower_pouch_continue(texts)) is not None:
+            if not self.nav.tower_pouch_sent:
+                self.nav.tower_pouch_sent = True
+                log.info("Tower: pouch contents Continue dispatched; waiting for the tower screen")
+                self._tap(reward)
+            return None
+        screen = parse_tower(texts)
+        if screen is not None:
+            if self._tower_chest_pending:
+                log.info("Tower: return after reward chest verified")
+            self._tower_chest_pending = False
+            self.nav.tower_pouch_sent = False
+        return screen
 
     def _claim_or(self, texts: list[Text], parse: Callable):
         """Tap away reward popups ("Tap anywhere to claim") and popups that close by text (arena season
@@ -1002,14 +1222,25 @@ class Routine:
                 return texts
         return texts
 
-    def _result_cleared(self) -> bool:
-        """True once the victory/defeat panel is gone. False if it is still there when the wait ends."""
-        deadline = time.monotonic() + config.CHANGE_TIMEOUT
+    def _after_tower_next(self, previous_floor: tuple[str | None, int | None]) -> TowerScreen | bool:
+        """Keep reading until a new Tower state is evidenced. Only combat/loading confirms a fight."""
+        deadline = time.monotonic() + config.MODE_FIGHT_TIMEOUT
         while True:
-            if parse_fight_result(self._capture()[1]) is None:
-                return True
+            img, texts = self._capture()
+            menu = parse_tower(texts)
+            if menu is not None:
+                if menu.tickets:
+                    self._push(img, texts)
+                return menu
+            result = parse_fight_result(texts)
+            started = result is None and (self._tower_loading(texts) or tower_fight_in_progress(texts))
+            advanced = result and any(old is not None and new is not None and old != new
+                                      for old, new in zip(previous_floor, self._tower_floor(texts)))
+            if started or result and (not result.victory or advanced):
+                self._push(img, texts)
+                return started
             if time.monotonic() >= deadline:
-                return False
+                self._fail("Tower did not finish: stuck after Next", img)
             time.sleep(config.POLL_INTERVAL)
 
     def _wait_change(self, changed: Callable[[list[Text]], bool]) -> None:
@@ -1052,7 +1283,10 @@ class Routine:
             self._pushed = None
             return frame
         img = self.device.screenshot()
-        return img, self.ocr.read(img)
+        texts = self.ocr.read(img)
+        from roguebot.expedition import guard_normal
+        guard_normal(img, texts)
+        return img, texts
 
     def _push(self, img, texts: list[Text]) -> None:
         self._pushed = (img, texts)
@@ -1105,7 +1339,8 @@ class Routine:
     def _tap(self, t: Text) -> None:
         self.device.tap(*t.center)
 
-    def _press(self, button: Text, left: Callable[[list[Text]], bool] | None = None) -> None:
+    def _press(self, button: Text, left: Callable[[list[Text]], bool] | None = None, *,
+               first_read: Callable | None = None) -> None:
         """Tap a button that leaves the screen (a mode's Challenge). The game sometimes ignores a tap (a
         toast over the screen, still settling): while the button is still in place after
         PRESS_RETAP_AFTER s, tap it again (a tap that registered leaves the screen, so this never spends
@@ -1114,7 +1349,10 @@ class Routine:
         for _ in range(PRESS_RETAPS):
             deadline = time.monotonic() + PRESS_RETAP_AFTER
             while True:
-                texts = self._capture()[1]
+                img, texts = self._capture()
+                if first_read is not None:
+                    first_read(img, texts)
+                    first_read = None
                 if left(texts) if left else not _still_there(button, texts):
                     return
                 if time.monotonic() > deadline:

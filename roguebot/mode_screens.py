@@ -12,6 +12,7 @@ from roguebot import config, labels as L
 from roguebot.vision import Ocr, Text, find, match_template, matches
 
 _BACK_ARROW = cv2.imread(str(Path(__file__).parent / "templates" / "back_arrow.png"))
+_WEEKLY_SILVER_VAULT = cv2.imread(str(Path(__file__).parent / "templates" / "weekly_silver_vault.png"))
 _POWER_RE = re.compile(r"^(\d+(?:[.,]\d+)?)\s*([kmb]?)$")
 _RATIO_RE = re.compile(r"^(\d+)\s*/\s*(\d+)$")
 _LEARN_RE = re.compile(r"\((\d+)\s*/\s*(\d+)\)")
@@ -109,6 +110,65 @@ def personal_vault_claim(texts: list[Text]) -> Text | None:
         return None
     anchor = find(texts, L.PERSONAL_VAULT)
     return min(claims, key=lambda c: abs(c.center[1] - anchor.center[1]))
+
+
+def is_tower_pouch(texts: list[Text]) -> bool:
+    """Identify the Tower overlay even while the Continue footer blinks."""
+    titles = [t for t in texts if t.norm in ("apprentice pouch", "adept pouch")
+              and 550 <= t.center[0] <= 890 and 180 <= t.center[1] <= 340]
+    animation = [t for t in texts if t.norm == "skip animation"
+                 and 480 <= t.center[0] <= 960 and 1880 <= t.center[1] <= 2120]
+    return len(titles) == len(animation) == 1
+
+
+def tower_pouch_continue(texts: list[Text]) -> Text | None:
+    """Read the dismissal of the known chest contents overlay."""
+    if not is_tower_pouch(texts) or spending_prompt(texts):
+        return None
+    buttons = [t for t in texts if t.norm == "tap to continue"
+               and 480 <= t.center[0] <= 960 and 2240 <= t.center[1] <= 2470]
+    return buttons[0] if len(buttons) == 1 else None
+
+
+def weekly_silver_vault(img: np.ndarray | None, texts: list[Text]) -> tuple[int, int] | None:
+    """Locate the closed silver safe in its chamber, with the weekly opening prompt."""
+    if getattr(img, "shape", None) != (2560, 1440, 3) or _WEEKLY_SILVER_VAULT is None:
+        return None
+    prompt = next((t for t in texts if t.norm.rstrip("!") == "tap to claim"
+                   and 560 <= t.center[0] <= 880 and 2100 <= t.center[1] <= 2320), None)
+    if prompt is None or spending_prompt(texts):
+        return None
+    if any(t is not prompt and not (425 <= t.x1 < t.x2 <= 1015 and 925 <= t.y1 < t.y2 <= 1390
+                                   and t.x2 - t.x1 <= 100 and t.y2 - t.y1 <= 100) for t in texts):
+        return None
+    small = cv2.resize(img, (360, 640), interpolation=cv2.INTER_AREA)
+    search_x, search_y = 57, 182
+    roi = small[search_y:416, search_x:303]
+    scores = cv2.matchTemplate(roi, _WEEKLY_SILVER_VAULT, cv2.TM_CCOEFF_NORMED)
+    _, score, _, (x, y) = cv2.minMaxLoc(scores)
+    if score >= .92:
+        # The template includes the pedestal. Aim higher, inside the safe door.
+        return 4 * (search_x + x + _WEEKLY_SILVER_VAULT.shape[1] // 2), 4 * (search_y + y + 90)
+    return None
+
+
+def vault_reward_claim(texts: list[Text]) -> Text | None:
+    """Reward panel after a verified safe/claim action in the guild vault."""
+    if spending_prompt(texts) or find(texts, L.PERSONAL_VAULT) or is_guild_map(texts):
+        return None
+    received = any(t.norm.rstrip("!") in ("you received", "recibiste") for t in texts)
+    if len(texts) != 1 and not received:
+        return None
+    for t in texts:
+        if not (500 <= t.center[0] <= 940 and t.center[1] >= 2000):
+            continue
+        if t.norm.rstrip("!") in ("tap anywhere to claim", "toca en cualquier lugar para reclamar"):
+            return t
+        if received and t.norm == "toca en cualquier lugar" and any(
+                line.norm.rstrip("!") == "para reclamar" and 0 < line.center[1] - t.center[1] <= 95
+                for line in texts):
+            return t
+    return None
 
 
 def _cash(t: Text) -> bool:
@@ -523,10 +583,27 @@ class TowerScreen:
     tickets: int
 
 
+def is_crimson_tower_title(text: Text) -> bool:
+    return re.fullmatch(L.CRIMSON_TOWER_TITLE, text.norm) is not None
+
+
 def parse_tower(texts: list[Text]) -> TowerScreen | None:
     """Tower main screen: tickets are the top-bar counter "13/10" (it can exceed the max)."""
     button = _bottom_challenge(texts)
-    if not (find(texts, L.TOWER_TITLE) and button):
+    if button is None:
+        return None
+    crimson = any(190 <= t.center[1] <= 350
+                  and (is_crimson_tower_title(t) or t.norm == "crimson tower") for t in texts)
+    if crimson:
+        floor = any(350 < t.center[1] <= 430 and re.fullmatch(r"floor\s*[1-9]\d*", t.norm)
+                    for t in texts)
+        if not floor or is_modes_list(texts) or fight_in_progress(texts) or parse_fight_result(texts):
+            return None
+        counters = [t for t in texts if 760 <= t.center[0] <= 950 and t.center[1] < 115]
+        if len(counters) == 1 and (ratio := _RATIO_RE.fullmatch(counters[0].norm)) and int(ratio[2]) > 0:
+            return TowerScreen(button, int(ratio[1]))
+        return None
+    if not find(texts, L.TOWER_TITLE):
         return None
     for t in texts:
         m = _RATIO_RE.match(t.norm)
@@ -579,21 +656,82 @@ class DiveScreen:
 
 
 _DIVE_TICKET = cv2.imread(str(Path(__file__).parent / "templates" / "dive_ticket.png"))
+_DIVE_TICKET_EN = cv2.imread(str(Path(__file__).parent / "templates" / "dive_ticket_en.png"))
 
 
-def dive_spending_prompt(texts: list[Text]) -> bool:
+def spending_prompt(texts: list[Text]) -> bool:
     return any(re.search(r"[$€£¥]|\b(?:gems?|gold|diamonds?|cash|purchase|buy|refill|shop|"
                          r"subscription|subscribe|watch|video|ads?|recharge|recarga|comprar|"
                          r"tienda|vip|money|dollars?|paid|premium)\b", t.norm) for t in texts)
 
 
-def parse_dive(texts: list[Text], img=None) -> DiveScreen | None:
+def dive_spending_prompt(texts: list[Text]) -> bool:
+    """Keep purchase guards while excluding the evidenced in-level VIP status badge.
+
+    The normal English board/skill HUD has separate VIP and Active lines at the
+    bottom left. It is not a purchase prompt. Only that exact positioned pair is
+    excluded; VIP offers, prices and all other spending text remain guarded.
+    The entry loop still requires a recognized playable state before handoff.
+    """
+    status = {id(t) for t in texts if t.norm == "vip"
+              and 0 <= t.x1 < t.x2 <= 250 and 2200 <= t.y1 < t.y2 <= 2360
+              and any(a.norm == "active" and 0 <= a.x1 < a.x2 <= 250
+                      and 2250 <= a.y1 < a.y2 <= 2420
+                      and 0 < a.center[1] - t.center[1] <= 110
+                      and abs(a.center[0] - t.center[0]) <= 80 for a in texts)}
+    return spending_prompt([t for t in texts if id(t) not in status])
+
+
+def is_dive_intro(texts: list[Text]) -> bool:
+    """Match the centered intro banner and allow incidental OCR in the board artwork."""
+    banner = []
+    for t in texts:
+        x, y = t.center
+        if 590 <= x <= 850 and 450 <= t.y1 < t.y2 <= 700 and t.x2 - t.x1 >= 450:
+            banner.append(t)
+        # Both captures show edge artwork above the banner and small glyphs
+        # on the board below it. A separate foreground text block is ambiguous.
+        elif not (t.y2 <= 420 and (t.x2 <= 280 or t.x1 >= 1160)
+                  or 900 <= y <= 1250 and t.x2 - t.x1 <= 90 and t.y2 - t.y1 <= 75):
+            return False
+    lines = tuple(t.norm.removesuffix("!") for t in sorted(banner, key=lambda t: t.center[1]))
+    return lines in (L.DIVE_INTRO_LINES, (" ".join(L.DIVE_INTRO_LINES),))
+
+
+def dive_modifiers_continue(texts: list[Text]) -> Text | None:
+    """Find a single Continue on the centered Dive modifiers panel."""
+    titles = [t for t in texts if matches(t, L.LEVEL_MODIFIERS, exact=True)]
+    buttons = [t for t in texts if matches(t, L.CONTINUE, exact=True)]
+    if len(titles) != 1 or len(buttons) != 1:
+        return None
+    title, button = titles[0], buttons[0]
+    if not (605 <= title.center[0] <= 835 and 750 <= title.center[1] <= 950
+            and 605 <= button.center[0] <= 835 and 1830 <= button.center[1] <= 2010):
+        return None
+    # Between the heading and the footer, OCR belongs to the three modifier
+    # rows and the Continue button. A second text block is ambiguous.
+    if any(t is not title and t is not button and 450 <= t.center[1] <= 2150
+           and not 960 <= t.center[1] <= 1720 for t in texts):
+        return None
+    return button
+
+
+def is_dive_menu(texts: list[Text]) -> bool:
+    """The header and rewards panel can appear before the Challenge control."""
+    title = any(190 <= t.center[1] <= 350 and
+                re.fullmatch(r"(?:ruinas olvidadas|forgotten ruins) \d+|dungeon dive|descenso a la mazmorra",
+                             t.norm) for t in texts)
+    return bool(title and find(texts, L.DIVE_REWARDS, exact=True) and not find(texts, L.TOWER_TITLE)
+                and not any(is_crimson_tower_title(t) or t.norm == "crimson tower" for t in texts))
+
+
+DIVE_UNVERIFIED_COST = "Challenge cost is not exactly one recognized Dungeon Dive ticket"
+
+
+def parse_dive(texts: list[Text], img=None, ocr: Ocr | None = None) -> DiveScreen | None:
     """Recognize the recorded Dive title/controls, retaining unreadable states for safe exit."""
     button = _bottom_challenge(texts)
-    title = any(190 <= t.center[1] <= 350 and
-                re.fullmatch(r"ruinas olvidadas \d+|dungeon dive|descenso a la mazmorra",
-                             t.norm) for t in texts)
-    if not (title and button and find(texts, L.DIVE_REWARDS, exact=True)) or find(texts, L.TOWER_TITLE):
+    if not (button and is_dive_menu(texts)):
         return None
     counters = [t for t in texts if 760 <= t.center[0] <= 950 and t.center[1] < 115]
     ratios = [_RATIO_RE.fullmatch(t.norm) for t in counters]
@@ -602,19 +740,42 @@ def parse_dive(texts: list[Text], img=None) -> DiveScreen | None:
     if len(counters) == len(valid) == 1 and valid[0][2] == "2" and valid[0][1] in ("0", "1", "2"):
         tickets = int(valid[0][1])
     # The numeral is not enough: require the actual Dungeon Dive ticket icon beside it.
-    costs = [t for t in texts if 500 <= t.center[0] <= 950 and 2440 <= t.center[1] <= 2530]
+    # OCR can read the orange ticket artwork as a character ("网" in the
+    # English capture). Validate that artwork by pixels, and read the numeral
+    # to its right separately; never treat the icon's OCR as a price.
+    costs = [t for t in texts if 500 <= t.center[0] <= 950 and 2440 <= t.center[1] <= 2530
+             and not (t.norm == "网" and 630 <= t.center[0] < 735
+                      and 2440 <= t.center[1] <= 2525)]
     cost = None
+    prompt = (spending_prompt(texts) or find(texts, L.OK, exact=True)
+              or any(t.norm in ("cancel", "cancelar") for t in texts))
     if (img is not None and getattr(img, "shape", None) == (2560, 1440, 3)
-            and len(costs) == 1 and costs[0].norm == "1" and _DIVE_TICKET is not None):
+            and (not costs or len(costs) == 1 and costs[0].norm == "1")):
         roi = img[2440:2525, 630:765]
-        score = cv2.minMaxLoc(cv2.matchTemplate(roi, _DIVE_TICKET, cv2.TM_CCOEFF_NORMED))[1]
-        if score >= .97:
-            cost = 1
+        for template in (_DIVE_TICKET_EN, _DIVE_TICKET):
+            if template is None:
+                continue
+            _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(roi, template, cv2.TM_CCOEFF_NORMED))
+            if score < .97:
+                continue
+            if costs:
+                cost = 1
+            elif ocr is not None and tickets and not prompt and template is _DIVE_TICKET_EN:
+                # The full read saw no numeral. Re-read only the price just beside
+                # the verified English ticket icon, with a little padding for OCR.
+                right = 630 + x + template.shape[1]
+                top = 2440 + y
+                if (button.x1 <= right - template.shape[1] and right + 113 <= button.x2
+                        and 15 <= top - button.center[1] <= 100):
+                    digits = ocr.read(img, (right - 1, top - 18, right + 113, top + 67))
+                    if len(digits) == 1 and digits[0].norm == "1":
+                        cost = 1
+            break
     reason = "unreadable or contradictory tickets" if tickets is None else ""
-    if dive_spending_prompt(texts) or find(texts, L.CONFIRM, exact=True):
+    if prompt:
         reason = "unexpected prompt over Dive main screen"
-    if tickets and cost != 1:
-        reason = "Challenge cost is not exactly one recognized Dungeon Dive ticket"
+    elif tickets and cost != 1:
+        reason = DIVE_UNVERIFIED_COST
     return DiveScreen(button, tickets, cost, reason)
 
 
@@ -705,27 +866,34 @@ def parse_raid(texts: list[Text]) -> RaidScreen | None:
 
 @dataclass(frozen=True)
 class SkillChoice:
-    """Raid skill step: pick `needed` cards, then press Learn Skills."""
+    """Skill offer with confirmed pick progress and an optional Learn button."""
     cards: list[tuple[int, int]]  # tap points, best rarity first (ties keep top-to-bottom order)
     chosen: int
     needed: int
-    learn: Text
+    learn: Text | None
 
 
 def _rarity_rank(t: Text) -> int | None:
     return next((i for i, r in enumerate(L.RARITIES) if matches(t, r, exact=True)), None)
 
 
-def parse_skill_choice(texts: list[Text]) -> SkillChoice | None:
-    prompt, learn = find(texts, L.SKILL_PROMPT), find(texts, L.LEARN_SKILLS)
-    m = _LEARN_RE.search(learn.norm) if learn else None
-    if not (prompt and m):
+def parse_skill_choice(texts: list[Text], *, direct_progress: tuple[int, int] | None = None) -> SkillChoice | None:
+    prompt = find(texts, L.SKILL_PROMPT)
+    if prompt is None:
         return None
+    learn = None
+    progress = direct_progress
+    if progress is None:
+        learn = find(texts, L.LEARN_SKILLS)
+        m = _LEARN_RE.search(learn.norm) if learn else None
+        if m is None:
+            return None
+        progress = int(m[1]), int(m[2])
     tags = sorted((t for t in texts if t.center[1] > prompt.center[1] and _rarity_rank(t) is not None
                    and config.SKILL_RARITY_X[0] <= t.center[0] <= config.SKILL_RARITY_X[1]),
                   key=lambda t: (_rarity_rank(t), t.center[1]))
     cards = [(config.SKILL_CARD_TAP_X, t.center[1] + config.SKILL_CARD_TAP_BELOW_RARITY) for t in tags]
-    return SkillChoice(cards, int(m.group(1)), int(m.group(2)), learn)
+    return SkillChoice(cards, *progress, learn)
 
 
 @dataclass(frozen=True)
@@ -743,11 +911,17 @@ def fight_in_progress(texts: list[Text]) -> bool:
     The tower HUD ("Tower of Heroes", "Floor 10", "Round: 1/30") is this. A result
     screen and a bare Loading screen are not: those have their own buttons and waits.
     """
-    if parse_fight_result(texts) or find(texts, L.LOADING):
+    if parse_dive(texts) is not None or parse_fight_result(texts) or find(texts, L.LOADING):
         return False
     if find(texts, L.FIGHT_ROUND):
         return True
     return parse_skill_choice(texts) is not None
+
+
+def tower_fight_in_progress(texts: list[Text]) -> bool:
+    """Require a round counter or actionable skill panel before crediting a fight."""
+    return any(re.match(r"^(?:round|ronda)\s*:?\s*\d+\s*/\s*\d+\b", t.norm) for t in texts) or (
+        parse_skill_choice(texts) is not None)
 
 
 def tower_next_floor(texts: list[Text]) -> Text | None:

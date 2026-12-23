@@ -1,6 +1,7 @@
 """Full routine behaviour with fake screens (no device)."""
 
 import itertools
+from types import SimpleNamespace
 
 import pytest
 
@@ -548,15 +549,17 @@ def test_dive_plays_a_level_per_ticket_win_or_lose(monkeypatch, ocr):
     two = [Text("2/2", t.x1, t.y1, t.x2, t.y2) if t.norm == "1/2" else t for t in one]
     zero_img = fixture_image(fixture / "dive_no_tickets.png")
     intro = fixture_image(fixture / "dive_modifiers.png")
-    frames = iter([(main, two), (intro, ocr.read(intro)), (main, one),
-                   (intro, ocr.read(intro)), (zero_img, ocr.read(zero_img))])
+    board = fixture_image(fixture / "level_board_auto.png")
+    entry = [(intro, ocr.read(intro)), (board, ocr.read(board))]
+    frames = iter([(main, two), *entry, (main, one), *entry, (zero_img, ocr.read(zero_img)),
+                   (None, MODES_TOP + [Text("Desafio de torre", 1000, 1020, 1300, 1070)])])
     r = make([])
     r._capture = lambda: next(frames)
     r.play_level = lambda: next(results)
     monkeypatch.setattr(r, "_open_mode", lambda label: True)
     assert r.dive() == routine.DONE
-    assert r.device.taps == [parse_dive(one).challenge.center] * 2
-    assert r.device.backs == 1
+    assert r.device.taps == [parse_dive(one).challenge.center, (721, 1928)] * 2 + [routine.back_arrow(zero_img)]
+    assert r.device.backs == 0
 
 
 ES_MENU = ES_LOBBY + [Text("Correo", 336, 449, 461, 498), Text("Recompensas", 320, 1040, 480, 1070),
@@ -767,6 +770,13 @@ def test_tower_next_floor_then_defeat_ends_the_tower(monkeypatch):
     assert r.device.taps == [(720, 2417), (975, 1965), (717, 2330)]
 
 
+def test_tower_can_challenge_again_if_next_returns_to_menu_with_tickets(monkeypatch):
+    r = make([tower(5), LOADING, tower_win(), tower(4), LOADING, DEFEAT])
+    monkeypatch.setattr(r, "_open_mode", lambda _: None)
+    assert r.tower() == routine.DONE
+    assert r.device.taps == [(720, 2417), (975, 1965), (720, 2417), (717, 2330)]
+
+
 def test_tower_win_without_next_floor_reads_the_tower_screen_again(monkeypatch):
     r = make([tower(2), LOADING, tower_win(next_floor=False), tower(1), LOADING, DEFEAT])
     monkeypatch.setattr(r, "_open_mode", lambda label: None)
@@ -816,6 +826,20 @@ def test_tower_stops_when_next_never_leaves_the_victory_screen(monkeypatch):
         r.tower()
 
 
+def test_tower_unknown_reads_after_next_do_not_confirm_a_new_fight_or_retry_next(monkeypatch):
+    clock = [0]
+    monkeypatch.setattr(routine, "time", SimpleNamespace(
+        monotonic=lambda: clock[0], sleep=lambda seconds: clock.__setitem__(0, clock[0] + seconds)))
+    monkeypatch.setattr(routine.config, "MODE_FIGHT_TIMEOUT", 3)
+    monkeypatch.setattr(routine.config, "POLL_INTERVAL", 1)
+    unknown = [Text("Reloading next round", 500, 1100, 900, 1190)]
+    r = make([tower_win(), unknown, tower_win(), unknown, tower_win()])
+    with pytest.raises(NavigationError, match="stuck after Next"):
+        r._fight(next_floor=True)
+    assert clock == [3]
+    assert r.device.taps == [(975, 1965)]
+
+
 def test_back_to_modes_finishes_a_tower_fight_then_leaves(monkeypatch):
     """Round 1 has no ←. Wait the fight out, dismiss the result, then the tower screen's ←."""
     menu = [Text("Tower of Heroes 172", 560, 245, 880, 290), Text("0/10", 800, 65, 905, 100),
@@ -825,6 +849,66 @@ def test_back_to_modes_finishes_a_tower_fight_then_leaves(monkeypatch):
     monkeypatch.setattr(routine, "back_arrow", lambda img: (120, 2447) if r.device.taps else None)
     assert r._back_to_modes()
     assert r.device.taps == [(717, 2330), (120, 2447)]
+
+
+def test_only_selected_nonadjacent_mode_and_guild_parts_run_in_usual_order(monkeypatch):
+    r = make([])
+    actions = []
+    for name in ("arena", "raid", "vault"):
+        monkeypatch.setattr(r, name, lambda name=name: actions.append(name) or routine.DONE)
+    r.dungeon = lambda mode: actions.append(mode) or routine.DONE
+    r._back_to_modes = lambda: actions.append("modes") or True
+    r._back_to_guild = lambda: actions.append("guild") or True
+    r.nav.go_to_lobby = lambda: actions.append("lobby")
+    progress = {}
+    assert r.run_parts(progress, selected=("vault", "raid", "pets", "arena")) == [
+        ("arena", "done"), ("pets", "done"), ("raid", "done"), ("vault", "done")]
+    assert actions == ["arena", "modes", labels.PETS, "lobby", "raid", "guild", "vault", "lobby"]
+    assert set(progress["part_tries"]) == {"arena", "pets", "raid", "vault"}
+
+
+def test_exhausted_tower_requires_safe_return_even_after_retry():
+    r = make([])
+    actions = []
+    r.tower = r._finish_tower_exhausted
+    r.dive = lambda: actions.append("dive") or routine.DONE
+    r._back_to_modes = lambda: False
+
+    def blocked():
+        raise NavigationError("lobby not verified")
+
+    r.nav.go_to_lobby = blocked
+    progress = {}
+    with pytest.raises(routine.StuckError):
+        r.run_parts(progress, selected=("tower", "dive"))
+    assert progress["parts"] == [("tower", "done")] and actions == []
+    with pytest.raises(NavigationError, match="lobby not verified"):
+        r.run_parts(progress, selected=("tower", "dive"))
+    assert actions == []
+    r.nav.go_to_lobby = lambda: actions.append("lobby")
+    assert r.run_parts(progress, selected=("tower", "dive")) == [("tower", "done"), ("dive", "done")]
+    assert actions == ["lobby", "dive", "lobby"]
+
+
+@pytest.mark.parametrize("selection, expected, result", [
+    (("daily",), ["open", "shop", "collect", "return", "close"], [("daily", "done")]),
+    (("daily_spin",), ["open", "shop", "spin", "return", "close"], [("daily_spin", "done")]),
+    (("daily", "daily_spin"), ["open", "shop", "collect", "spin", "return", "close"], [("daily", "done")]),
+    ((), [], []),
+])
+def test_daily_claim_and_spin_use_only_selected_actions(selection, expected, result):
+    r = make([])
+    actions = []
+    r._open_menu = lambda _: actions.append("open") or True
+    r._wait_for = lambda _parse, what, **_kwargs: EN_DAILY if what == "daily rewards popup" else WEB_CLAIMED
+    r._open_shop_from_claim_now = lambda: actions.append("shop")
+    r._collect_day = lambda: actions.append("collect")
+    r._spin_free_wheel = lambda: actions.append("spin")
+    r._back_to_game = lambda: actions.append("return")
+    r._close_named_popup = lambda _: actions.append("close")
+    assert r.run_parts(selected=selection) == result
+    assert actions == expected
+    assert len(r.device.taps) == bool(selection)
 
 
 def test_press_taps_again_when_the_tap_did_not_register(monkeypatch):

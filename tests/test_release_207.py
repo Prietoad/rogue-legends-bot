@@ -228,7 +228,7 @@ def test_luxury_unreadable_never_taps_and_lobby_recovery_never_backs(luxury):
 def dive_frames(ocr):
     labels.set_language('es')
     frames = {}
-    for name in ('dive.png', 'dive_no_tickets.png', 'dive_modifiers.png'):
+    for name in ('dive.png', 'dive_no_tickets.png', 'dive_modifiers.png', 'level_board_auto.png'):
         img = fixture_image(FIXTURES / name)
         frames[name] = (img, ocr.read(img))
     img, texts = frames['dive.png']
@@ -246,7 +246,9 @@ def test_dive_real_fixture_tickets_and_cost(dive_frames, name, tickets):
 
 def make_routine(frames, monkeypatch):
     r = routine.Routine(Device(), None, SimpleNamespace())
-    frames = iter(frames)
+    from test_routine import MODES_TOP
+    frames = iter([*frames, (None, MODES_TOP + [text("Desafio de torre")])])
+    r.device.back = lambda: pytest.fail("Dive recovery must not send Android Back")
     r._capture = lambda: next(frames)
     monkeypatch.setattr(r, '_open_mode', lambda _: True)
     r.play_level = lambda: screens.LevelScreen.VICTORY
@@ -255,18 +257,20 @@ def make_routine(frames, monkeypatch):
 
 @pytest.mark.parametrize('tickets', [0, 1, 2])
 def test_dive_runs_exactly_one_attempt_per_ticket_to_exhaustion(dive_frames, monkeypatch, tickets):
+    entry = [dive_frames['dive_modifiers.png'], dive_frames['level_board_auto.png']]
     ordered = [dive_frames['dive_no_tickets.png']]
     if tickets >= 1:
-        ordered = [dive_frames['dive.png'], dive_frames['dive_modifiers.png']] + ordered
+        ordered = [dive_frames['dive.png'], *entry] + ordered
     if tickets == 2:
-        ordered = [dive_frames['two'], dive_frames['dive_modifiers.png']] + ordered
+        ordered = [dive_frames['two'], *entry] + ordered
     r = make_routine(ordered, monkeypatch)
     played = []
     r.play_level = lambda: played.append(True) or screens.LevelScreen.DEFEAT
     assert r.dive() == routine.DONE
     assert len(played) == tickets
     challenge = mode_screens.parse_dive(dive_frames['dive.png'][1]).challenge.center
-    assert r.device.actions == [challenge] * tickets + [('back',)]
+    assert r.device.actions == [challenge, (721, 1928)] * tickets + [
+        mode_screens.back_arrow(dive_frames['dive_no_tickets.png'][0])]
 
 
 @pytest.mark.parametrize('change', ['missing', 'contradictory', '3/2', '1/3', 'bad_cost',
@@ -292,10 +296,12 @@ def test_dive_invalid_main_state_does_not_challenge(dive_frames, monkeypatch, ch
         texts.append(text('$0.99', y=2300))
     elif change == 'no_image':
         img = None
-    r = make_routine([(img, texts)], monkeypatch)
+    # Keep the cost invalid through the initial read and all three retries.
+    reads = 4 if change in ('bad_cost', 'missing_cost', 'currency_icon') else 1
+    r = make_routine([(img, texts)] * reads, monkeypatch)
     r.play_level = lambda: pytest.fail('invalid entry played')
     assert r.dive() == routine.DONE
-    assert r.device.actions == [('back',)]
+    assert r.device.actions == ([] if change in ('unknown_title', 'no_image') else [mode_screens.back_arrow(img)])
     assert list(routine.DEBUG_DIR.glob('*.txt'))
 
 
@@ -308,7 +314,7 @@ def test_dive_spending_and_unknown_prompts_are_backed_out(dive_frames, monkeypat
     r = make_routine([dive_frames['dive.png'], prompt], monkeypatch)
     r.play_level = lambda: pytest.fail('spending prompt handed to Player')
     assert r.dive() == routine.DONE
-    assert r.device.actions == [(719, 2416), ('back',)]
+    assert r.device.actions == [(719, 2416)]
 
 
 def confirmation(body='Use exactly 1 Dungeon Dive ticket?'):
@@ -335,9 +341,10 @@ def test_dive_confirmation_with_separate_extra_charge_is_rejected():
 def test_dive_confirm_once_then_play_fresh_attempt(dive_frames, monkeypatch):
     labels.set_language(None)
     img, _ = dive_frames['dive.png']
-    r = make_routine([(img, confirmation()), dive_frames['dive_modifiers.png']], monkeypatch)
+    r = make_routine([(img, confirmation()), dive_frames['dive_modifiers.png'],
+                      dive_frames['level_board_auto.png']], monkeypatch)
     assert r._dive_start()
-    assert r.device.actions == [(900, 1600)]
+    assert r.device.actions == [(900, 1600), (721, 1928)]
 
 
 def test_dive_repeated_confirmation_does_not_spend_twice(dive_frames, monkeypatch):
@@ -345,14 +352,14 @@ def test_dive_repeated_confirmation_does_not_spend_twice(dive_frames, monkeypatc
     img, _ = dive_frames['dive.png']
     r = make_routine([(img, confirmation()), (img, confirmation())], monkeypatch)
     assert not r._dive_start()
-    assert r.device.actions == [(900, 1600), ('back',)]
+    assert r.device.actions == [(900, 1600)]
 
 
 def test_dive_ticket_count_must_decrease_before_another_attempt(dive_frames, monkeypatch):
     r = make_routine([dive_frames['dive.png'], dive_frames['dive_modifiers.png'],
-                      dive_frames['dive.png']], monkeypatch)
+                      dive_frames['level_board_auto.png'], dive_frames['dive.png']], monkeypatch)
     assert r.dive() == routine.DONE
-    assert r.device.actions == [(719, 2416), ('back',)]
+    assert r.device.actions == [(719, 2416), (721, 1928), mode_screens.back_arrow(dive_frames['dive.png'][0])]
 
 
 def test_luxury_guard_is_terminal_in_runner(monkeypatch):
@@ -394,20 +401,20 @@ def test_dive_waits_for_main_after_result_and_loading(dive_frames, monkeypatch):
     loading = (img, [text('Cargando...')])
     r = make_routine([result, loading, dive_frames['dive_no_tickets.png']], monkeypatch)
     assert r.dive() == routine.DONE
-    assert r.device.actions == [(720, 2000), ('back',)]
+    assert r.device.actions == [(720, 2000), mode_screens.back_arrow(dive_frames['dive_no_tickets.png'][0])]
 
 
 def test_dive_stale_main_times_out_without_another_challenge(dive_frames, monkeypatch):
     monkeypatch.setattr(routine, 'SCREEN_TIMEOUT', -1)
     r = make_routine([dive_frames['dive.png'], dive_frames['dive.png']], monkeypatch)
     assert r.dive() == routine.DONE
-    assert r.device.actions == [(719, 2416), ('back',)]
+    assert r.device.actions == [(719, 2416), mode_screens.back_arrow(dive_frames['dive.png'][0])]
 
 
 def test_dive_confirmation_without_readable_image_is_not_tapped(monkeypatch):
     r = make_routine([(None, confirmation())], monkeypatch)
     assert not r._dive_start()
-    assert r.device.actions == [('back',)]
+    assert r.device.actions == []
 
 
 def test_dive_legitimate_attempt_keeps_unfavorable_skill_reroll(dive_frames, monkeypatch, tmp_path):
@@ -417,14 +424,14 @@ def test_dive_legitimate_attempt_keeps_unfavorable_skill_reroll(dive_frames, mon
     labels.set_language(None)
     shield = [PROMPT, *card('Common', 'Iron Shield', 'Gain a Shield.', 928), *REROLL]
     r = make_routine([dive_frames['dive.png'], dive_frames['dive_modifiers.png'],
-                      dive_frames['dive_no_tickets.png']], monkeypatch)
+                      dive_frames['level_board_auto.png'], dive_frames['dive_no_tickets.png']], monkeypatch)
     def attempt():
         assert p._pick_skill(shield) == (720, 2120)
         assert p._pick_skill(shield) == (720, 928 + play.config.SKILL_TAP_BELOW_RARITY)
         return screens.LevelScreen.DEFEAT
     r.play_level = attempt
     assert r.dive() == routine.DONE
-    assert r.device.actions == [(719, 2416), ('back',)]
+    assert r.device.actions == [(719, 2416), (721, 1928), mode_screens.back_arrow(dive_frames['dive.png'][0])]
 
 
 def test_luxury_unreadable_changed_body_is_still_blocked(luxury):

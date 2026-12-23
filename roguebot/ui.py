@@ -19,7 +19,7 @@ from roguebot import __version__, config, emulator, settings
 from roguebot.build import PRESETS, Build
 from roguebot.i18n import UI_LANGUAGES, tr
 from roguebot.report import Report, render
-from roguebot.request import BEATEN, LATEST, PENDING, STARS, RunRequest, build_request
+from roguebot.request import BEATEN, LATEST, PENDING, STARS, ROUTINE_PARTS, RunRequest, build_request, selected_routine_parts
 from roguebot.screens import Mode
 from roguebot.skills import DAMAGE_TYPES, MAGIC, PHYSICAL
 
@@ -28,7 +28,7 @@ ICON = Path(__file__).parent / "assets" / "icon.png"
 CHANGELOG = Path(__file__).parent.parent / "CHANGELOG.md"  # the exe bundles it at its root
 ICON_HEADER_SHRINK = 3  # 192 px icon -> 64 px in the header
 LOG_VIEW_LINES = 2000   # lines kept in the window's log
-DEBUG_DIR = Path("debug")
+DEBUG_DIR: Path | None = None
 
 # Game purple and gold on a dark ground. Buttons are flat and padded (Tk has no corner radius).
 _BG = "#161022"
@@ -172,6 +172,8 @@ class App:
         if isinstance(saved.get("seen_help"), bool):
             self._seen_help = saved["seen_help"]
         self.set_language(lang)
+        for variable in (self.mode, self.preferred_role, self.expedition_limit, self.expedition_repeat):
+            variable.trace_add("write", lambda *_: self._refresh_actions())
         self.source.trace_add("write", lambda *_: self._refresh_actions())
         self.level.trace_add("write", lambda *_: self._refresh_actions())
         self._refresh_actions()
@@ -263,6 +265,23 @@ class App:
         self._text(ttk.Radiobutton(modes, variable=self.mode, value=Mode.NORMAL.value), "normal").pack(side="left", padx=(0, 12))
         self._text(ttk.Radiobutton(modes, variable=self.mode, value=Mode.ELITE.value), "elite").pack(side="left")
 
+        self._text(ttk.Radiobutton(modes, variable=self.mode, value=Mode.EXPEDITION.value),
+                   "expedition").pack(side="left", padx=(12, 0))
+        self._text(ttk.Radiobutton(modes, variable=self.mode, value=Mode.BOSS_RUSH.value),
+                   "boss_rush").pack(side="left", padx=(12, 0))
+        self.preferred_role = tk.StringVar(value="")
+        self.expedition_limit = tk.StringVar(value="1")
+        self.expedition_repeat = tk.BooleanVar(value=False)
+        expedition = ttk.Frame(tab)
+        expedition.grid(row=5, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        self._text(ttk.Label(expedition), "expedition_role").grid(row=0, column=0, sticky="w")
+        ttk.Combobox(expedition, textvariable=self.preferred_role, state="readonly",
+                     values=("", "Striker", "Guardian", "Support"), width=12).grid(row=0, column=1)
+        self._text(ttk.Label(expedition), "expedition_limit").grid(row=1, column=0, sticky="w")
+        ttk.Spinbox(expedition, from_=1, to=999, width=7,
+                    textvariable=self.expedition_limit).grid(row=1, column=1)
+        self._check(expedition, self.expedition_repeat, "expedition_repeat").grid(row=2,column=0,columnspan=2,sticky="w")
+        self._text(ttk.Label(expedition, wraplength=850), "expedition_status").grid(row=3,column=0,columnspan=2,sticky="w")
         self.elite_cost = tk.StringVar(value=str(config.ELITE_COST_DEFAULT))
         self._text(ttk.Label(tab, wraplength=900), "elite_cost").grid(
             row=1, column=0, columnspan=3, sticky="w", pady=(10, 2))
@@ -289,6 +308,12 @@ class App:
     def _routines_tab(self, tab) -> None:
         self.full = tk.BooleanVar(value=False)
         self._check(tab, self.full, "full").pack(anchor="w", pady=(0, 8), fill="x")
+        choices = ttk.Frame(tab)
+        choices.pack(fill="x", pady=(0, 12))
+        self.routine_steps = {part: tk.BooleanVar(value=True) for part in ROUTINE_PARTS}
+        for index, (part, variable) in enumerate(self.routine_steps.items()):
+            self._check(choices, variable, "part_" + part, wrap=210).grid(
+                row=index // 3, column=index % 3, sticky="w", padx=(0, 12))
         self.ads = tk.BooleanVar(value=False)
         self._check(tab, self.ads, "ads").pack(anchor="w", pady=(0, 8), fill="x")
         self.skip_fights = tk.BooleanVar(value=False)
@@ -419,8 +444,11 @@ class App:
 
     def options(self) -> dict:
         """Every user choice, as saved between sessions."""
-        values = {"lang": self.lang, "mode": self.mode.get(), "source": self.source.get(), "level": self.level.get(),
+        values = {"preferred_role": self.preferred_role.get(),
+                  "expedition_limit": self.expedition_limit.get(),
+                  "expedition_repeat": self.expedition_repeat.get(), "lang": self.lang, "mode": self.mode.get(), "source": self.source.get(), "level": self.level.get(),
                   "full": self.full.get(), "loop": self.loop.get(), "ads": self.ads.get(),
+                  "routine_parts": [part for part, variable in self.routine_steps.items() if variable.get()],
                   "elite_cost": int(self.elite_cost.get()) if self.elite_cost.get().isdigit() else config.ELITE_COST_DEFAULT,
                   "skip_fights": self.skip_fights.get(), "preset": self.preset.get(),
                   "nature": self.nature.get(), "damage_order": list(self.damage_order),
@@ -432,6 +460,15 @@ class App:
 
     def _restore_options(self, saved: dict) -> None:
         """Last session's choices; anything missing or invalid keeps its default."""
+        enabled = selected_routine_parts(saved.get("routine_parts"))
+        for part, variable in self.routine_steps.items():
+            variable.set(part in enabled)
+        if saved.get("preferred_role") in ("Striker", "Guardian", "Support"):
+            self.preferred_role.set(saved["preferred_role"])
+        if str(saved.get("expedition_limit", "")).isdigit() and int(saved["expedition_limit"]) > 0:
+            self.expedition_limit.set(str(saved["expedition_limit"]))
+        if isinstance(saved.get("expedition_repeat"), bool):
+            self.expedition_repeat.set(saved["expedition_repeat"])
         for var, key, choices in ((self.mode, "mode", {m.value for m in Mode}),
                                   (self.source, "source", {LATEST, BEATEN, PENDING, STARS}),
                                   (self.nature, "nature", {PHYSICAL, MAGIC})):
@@ -548,6 +585,15 @@ class App:
         self.level_entry.configure(state="normal" if self.source.get() == STARS else "disabled")
 
     def _form_ok(self) -> bool:
+        if self.mode.get() == Mode.BOSS_RUSH.value:
+            return True
+        if self.mode.get() == Mode.EXPEDITION.value:
+            from roguebot.expedition_policy import validate
+            try:
+                validate(self.preferred_role.get(), int(self.expedition_limit.get()), self.expedition_repeat.get())
+                return True
+            except (ValueError, TypeError):
+                return False
         if self.source.get() != STARS:
             return True
         level = self.level.get().strip()
@@ -616,7 +662,10 @@ class App:
             cost = int(self.elite_cost.get()) if self.elite_cost.get().isdigit() else config.ELITE_COST_DEFAULT
             request = build_request(self.mode.get(), self.source.get(), self.level.get(),
                                     self.full.get(), self.build(), self.loop.get(), self.mumu_folder.get(),
-                                    self.ads.get(), elite_cost=cost, skip_fights=self.skip_fights.get())
+                                    self.ads.get(), elite_cost=cost, skip_fights=self.skip_fights.get(),
+                                    routine_parts=tuple(part for part, var in self.routine_steps.items() if var.get()),
+                                    preferred_role=self.preferred_role.get(), expedition_limit=self.expedition_limit.get(),
+                                    expedition_repeat=self.expedition_repeat.get())
         except ValueError as e:
             self._set_status(str(e), "red")
             self._refresh_actions()
@@ -637,7 +686,9 @@ class App:
 
     def _worker(self, request: RunRequest) -> None:
         try:
-            status = ("report", {"report": self.run(request)}, "green")
+            report = self.run(request)
+            color = "darkorange" if report.boss_rush_status == "unknown" else "green"
+            status = ("report", {"report": report}, color)
         except Exception as e:  # any failure, including the bot not being able to continue the level
             if self._stopping:
                 log.info("Stopped by the user")
@@ -697,7 +748,7 @@ class App:
     def _note_progress(self, line: str) -> None:
         body = re.sub(r"^\d{2}:\d{2}:\d{2}\s+", "", line)
         low = body.lower()
-        found = re.search(r"level finished:\s*(victory|defeat)\s*\(run\s+(\d+)\)", low)
+        found = re.search(r"(?:level|expedition|boss rush) finished:\s*(victory|defeat)\s*\(run\s+(\d+)\)", low)
         if found:
             self._levels = int(found.group(2))
             if found.group(1) == "victory":
@@ -717,8 +768,9 @@ class App:
         self._note_progress(line)
 
     def _open_debug(self) -> None:
-        DEBUG_DIR.mkdir(exist_ok=True)
-        path = str(DEBUG_DIR.resolve())
+        directory = DEBUG_DIR if DEBUG_DIR is not None else settings.debug_dir()
+        directory.mkdir(parents=True, exist_ok=True)
+        path = str(directory.resolve())
         if sys.platform == "win32":
             os.startfile(path)  # noqa: S606  the user's own debug folder
             return

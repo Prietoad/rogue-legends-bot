@@ -370,7 +370,7 @@ def clean_vendor_text(text: str) -> str:
 def vendor_interaction(benefit_id: str, curse_id: str) -> int:
     if (benefit_id, curse_id) == ("inn", "campfires"):
         return -6000
-    # TODO: all other interactions remain zero until evidence-backed ranks are approved.
+    # TODO: all other interactions remain zero until recordings verify their positions.
     return 0
 
 
@@ -1189,8 +1189,8 @@ def is_battle(texts: list[Text]) -> bool:
     Not a skill named Round Bolt. "Rourdombo!" is the Combo banner OCR, and the bars
     under it ("25.1m(2.5m)(5.4m)") are not an event title.
     """
-    # Event copy and pet HP bars can resemble combat. A visible statue owns this frame.
-    if match_event(texts) == "statue":
+    # Statue offerings and the Magical Book reward can show "Combo" outside combat.
+    if match_event(texts) in ("statue", "magical_book"):
         return False
     if any(_BATTLE_RE.search(t.norm) or re.search(r"\bwave\s*\d+\s*/\s*\d+", t.norm) for t in texts):
         return True

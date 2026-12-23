@@ -10,12 +10,13 @@ import cv2
 from roguebot import config, labels, world2
 from roguebot.luxury_pass import is_luxury_pass, LuxuryPassBlocked
 from roguebot.device import Device
-from roguebot.mode_screens import back_arrow, guild_screen, parse_fight_result, quick_patrol_close, quick_patrol_open
+from roguebot.mode_screens import (back_arrow, guild_screen, is_dive_menu, is_tower_pouch, parse_fight_result,
+                                   quick_patrol_close, quick_patrol_open, spending_prompt, tower_pouch_continue)
 from roguebot.screens import (Card, LevelScreen, Lobby, Mode, classify_level_screen, close_button, close_button_any_size,
-                              footer_visible, is_loading, is_star_list, lobby_behind, outside_tap_clear,
+                              footer_visible, is_google_access_prompt, is_loading, is_star_list, lobby_behind, outside_tap_clear,
                               parse_elite_dialog, parse_energy, parse_energy_popup, parse_lobby, parse_star_list,
-                              clipped_star_card, popup_close,
-                              resume_prompt, tutorial_hand, update_required, vault_cinematic)
+                              clipped_star_card, dice_duel_reward, popup_close,
+                              resume_prompt, star_list_mode, tutorial_hand, update_required, vault_cinematic)
 from roguebot.vision import Ocr, Text, find, parse_level_number
 
 log = logging.getLogger(__name__)
@@ -92,6 +93,7 @@ class Navigator:
         self.ads = ads  # watch ads (energy videos); only with an account that skips them
         self.elite_cost = elite_cost if elite_cost in config.ELITE_COSTS else config.ELITE_COST_DEFAULT
         self.resume_level: Callable[[], object] | None = None  # plays an interrupted run to its end
+        self.tower_pouch_sent = False  # shared with Routine until the return screen is verified
         self.level_title: str | None = None  # lobby or star-list title, so a path fork knows the board
 
     # --- public API -------------------------------------------------------------------
@@ -117,6 +119,7 @@ class Navigator:
 
     def start_star_challenge(self, mode: Mode, level: int) -> None:
         """Start an already beaten level from the Desafio de Estrellas list."""
+        log.info("Looking for %s %s level %d", mode.value, labels.star_challenge_name(), level)
         self._open_star_list(mode)
         card = self._scroll_to(level)
         log.info("Starting %s star challenge: %s", mode.value, card.header.text)
@@ -192,21 +195,24 @@ class Navigator:
         return None
 
     def _open_star_list(self, mode: Mode) -> None:
-        lobby = self._set_mode(mode)
-        if lobby.stars_button is None:
-            lobby = self._lobby_until(lambda lobby: lobby.stars_button is not None)
-        if lobby.stars_button is None:
-            self._fail("Desafio de Estrellas is not unlocked on this account", self.device.screenshot(), StarsUnavailable)
-        self._tap_text(lobby.stars_button)
-        img, texts = self._capture_change(is_star_list)
-        if not is_star_list(texts):
-            name = labels.star_challenge_name()
-            log.info("%s list did not open; tapping again", name)
+        name = labels.star_challenge_name()
+        for attempt in range(2):
+            lobby = self._set_mode(mode)
+            if lobby.stars_button is None:
+                lobby = self._lobby_until(lambda lobby: lobby.mode is mode and lobby.stars_button is not None)
+            if lobby.mode is not mode:
+                self._fail(f"Lobby changed before opening the {mode.value} {name} list", self.device.screenshot())
+            if lobby.stars_button is None:
+                self._fail("Desafio de Estrellas is not unlocked on this account", self.device.screenshot(), StarsUnavailable)
             self._tap_text(lobby.stars_button)
-            time.sleep(2)
-            img, texts = self._capture()
-            if not is_star_list(texts):
-                self._fail(f"{name} list did not open", img)
+            img, texts = self._capture_change(lambda texts: star_list_mode(texts) is not None)
+            observed = star_list_mode(texts)
+            if observed is mode:
+                return
+            reason = f"Expected {mode.value} {name} list, observed {observed.value if observed else 'unverified mode'}"
+            if attempt == 0:
+                log.warning("%s; returning to the lobby before retrying", reason)
+        self._fail(reason, img, LevelUnavailable)
 
     def level_in_progress(self) -> bool:
         """A level is on screen: the bot was stopped or restarted mid-level while the game kept running
@@ -215,7 +221,7 @@ class Navigator:
         if level_abandoned():
             return False  # recovery must leave the watchdog-ended level, never start another Player
         img, texts = self._capture()
-        if guild_screen(texts) or lobby_behind(texts):
+        if guild_screen(texts) or lobby_behind(texts) or is_star_list(texts) or is_dive_menu(texts):
             return False
         return classify_level_screen(img, texts).kind in IN_LEVEL
 
@@ -299,15 +305,46 @@ class Navigator:
     def go_to_lobby(self) -> Lobby:
         from roguebot.play import level_abandoned
         hand_taps = 0
+        duel_reward_kind = None
+        duel_reward_action = None
+        google_relaunch_sent = False
+        book_choice_sent = False
         unknown = 0  # frames in a row on a popup over the lobby that nothing below recognized
         for _ in range(MAX_LOBBY_ATTEMPTS + config.TUTORIAL_MAX_STEPS):
             img, texts = self._capture()
+            if is_google_access_prompt(texts):
+                if google_relaunch_sent:
+                    raise NavigationError("Google account prompt still blocks the game")
+                google_relaunch_sent = True
+                log.info("Returning to the game from a Google account prompt")
+                self.device.launch(config.PACKAGE)
+                continue
             if is_luxury_pass(img, texts):
                 DEBUG_DIR.mkdir(exist_ok=True)
                 cv2.imwrite(str(DEBUG_DIR / "luxury_pass_blocked.png"), img)
                 (DEBUG_DIR / "luxury_pass_blocked.txt").write_text(
                     "\n".join(t.text for t in texts), encoding="utf-8")
                 raise LuxuryPassBlocked("Luxury Pass blocks lobby recovery; no speculative input")
+            if is_tower_pouch(texts):
+                if not self.tower_pouch_sent and (button := tower_pouch_continue(texts)):
+                    self.tower_pouch_sent = True
+                    log.info("Tower: pouch Continue dispatched during lobby recovery")
+                    self._tap_text(button)
+                else:
+                    time.sleep(config.UI_SETTLE)
+                continue
+            if reward := dice_duel_reward(texts):
+                if duel_reward_kind is None or (
+                        reward.kind is LevelScreen.DICE_DUEL_PAYOUT and duel_reward_kind is not reward.kind):
+                    duel_reward_kind, duel_reward_action = reward.kind, None
+                if reward.tap and reward.kind is duel_reward_kind and duel_reward_action is None:
+                    duel_reward_action = ("payout dismissal" if reward.kind is LevelScreen.DICE_DUEL_PAYOUT
+                                          else "streak Claim")
+                    log.info("Dice Battle: %s dispatched during lobby recovery", duel_reward_action)
+                    self.device.tap(*reward.tap)
+                else:
+                    time.sleep(config.UI_SETTLE)
+                continue
             hand = tutorial_hand(img) if hand_taps < config.TUTORIAL_MAX_STEPS else None
             if hand:  # a forced tutorial blocks every other tap: follow it, then back out of what it opened
                 log.info("Following the tutorial hand")
@@ -352,6 +389,11 @@ class Navigator:
                 continue
             lobby = parse_lobby(texts)
             if lobby:
+                if self.tower_pouch_sent:
+                    log.info("Tower: lobby return after pouch Continue verified")
+                    self.tower_pouch_sent = False
+                if duel_reward_action:
+                    log.info("Dice Battle: lobby reached after %s", duel_reward_action)
                 from roguebot.play import clear_level_abandoned
                 clear_level_abandoned()
                 return lobby
@@ -391,6 +433,17 @@ class Navigator:
             elif guild_screen(texts):  # map or personal vault: back arrow, never played as a level
                 log.info("Leaving the guild")
                 self.device.tap(*(back_arrow(img) or config.LIST_BACK))
+            elif is_star_list(texts):
+                log.info("In star challenge list, going back")
+                self.device.tap(*config.LIST_BACK)
+            elif level_abandoned() and world2.match_event(texts) == "magical_book":
+                if not book_choice_sent and not spending_prompt(texts):
+                    point = world2.level_tap(img, texts)
+                    if point and not world2.tap_forbidden(point):
+                        log.info("Magical Book: selecting the event option during watchdog recovery")
+                        book_choice_sent = True
+                        self.device.tap(*point)
+                time.sleep(config.UI_SETTLE)
             elif (level_abandoned() and not lobby_behind(texts)
                   and classify_level_screen(img, texts).kind in IN_LEVEL):
                 # Include FIGHT here without treating ordinary dojo/raid fights as farm boards.
@@ -398,11 +451,11 @@ class Navigator:
                 point = world2.safe_exit_point(texts) or back_arrow(img)
                 self.device.tap(*point) if point else self.device.back()
             elif self.resume_level and self._on_board(img, texts):  # a level is still running (go_to_lobby can't leave it)
+                if duel_reward_action:
+                    log.info("Dice Battle: back in the level after %s", duel_reward_action)
+                duel_reward_kind, duel_reward_action = None, None
                 log.info("A level is on screen: playing it out")
                 self.resume_level()
-            elif is_star_list(texts):
-                log.info("In star challenge list, going back")
-                self.device.tap(*config.LIST_BACK)
             elif back := back_arrow(img):  # modes, arena, tower, guild screens
                 # Before the footer check: on mode screens the footer tab spot is their Challenge button.
                 log.info("In a menu, going back")
@@ -446,7 +499,7 @@ class Navigator:
 
     @staticmethod
     def _on_board(img, texts: list[Text]) -> bool:
-        if lobby_behind(texts) or guild_screen(texts):  # lobby popup, or the guild map: not a level
+        if lobby_behind(texts) or guild_screen(texts) or is_star_list(texts) or is_dive_menu(texts):
             return False
         kind = classify_level_screen(img, texts).kind
         if kind is LevelScreen.SKILL_PICK:  # a level's level-up pick, not the dojo/raid skill step
@@ -616,7 +669,10 @@ class Navigator:
 
     def _capture(self) -> tuple:
         img = self.device.screenshot()
-        return img, self.ocr.read(img)
+        texts = self.ocr.read(img)
+        from roguebot.expedition import guard_normal
+        guard_normal(img, texts)
+        return img, texts
 
     def _capture_change(self, changed: Callable[[list[Text]], bool]) -> tuple:
         """Capture until changed(texts) (a tap's effect is visible) or CHANGE_TIMEOUT; returns the last

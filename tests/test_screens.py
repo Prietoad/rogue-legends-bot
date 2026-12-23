@@ -123,7 +123,7 @@ def test_star_list(ocr, name, playable, locked):
     ("en_level_dice_duel.png", LevelScreen.DICE_DUEL, (1014, 2368)),
     ("en_level_dice_duel_lost.png", LevelScreen.LEAVE, (718, 2378)),
     ("en_level_lucky_wheel.png", LevelScreen.CONTINUE, (719, 2148)),
-    ("en_level_dice_duel_won.png", LevelScreen.CONTINUE, (479, 2366)),
+    ("en_level_dice_duel_won.png", LevelScreen.DICE_DUEL_REWARD, (479, 2366)),
 ])
 def test_level_screens(ocr, name, kind, tap):
     img, texts = load(ocr, name)

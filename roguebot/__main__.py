@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Callable
 
 from roguebot import config, settings
+from roguebot import boss_rush, expedition
+from roguebot.screens import Mode
 from roguebot.device import Device, Stopped
 from roguebot.emulator import PERMANENT_ERRORS, Emulator, EmulatorError
 from roguebot.navigation import LevelUnavailable, StarsUnavailable, NavigationError, Navigator
@@ -20,7 +22,7 @@ from roguebot.play import Player, PlayError
 from roguebot.luxury_pass import LuxuryPassBlocked
 from roguebot.report import Report
 from roguebot.request import RunRequest
-from roguebot.routine import Routine
+from roguebot.routine import DiveRecoveryBlocked, Routine, VaultRecoveryBlocked
 from roguebot.screens import LevelScreen
 from roguebot.vision import parse_level_number
 from roguebot.skills import Catalog
@@ -150,10 +152,17 @@ def make_runner(dry_run: bool, stop: threading.Event | None = None,
         serial, adb, launched = Emulator(request.mumu_folder, stop).start()
         device = Device(serial, stop=stop, adb=adb, pause=pause)
         ocr = ocr or Ocr()
+        if request.mode is Mode.EXPEDITION:
+            results = expedition.run(device, ocr, request.preferred_role, request.expedition_limit,
+                                     request.expedition_repeat, dry_run)
+            return Report(results, dry_run=dry_run, expedition=True)
         catalog = catalog or Catalog()
+        if request.mode is Mode.BOSS_RUSH:
+            return boss_rush.run(device, ocr, request.build, catalog, dry_run)
         nav = Navigator(device, ocr, dry_run=dry_run, ads=request.ads, elite_cost=request.elite_cost)
-        play_level = lambda: Player(device, ocr, request.build, catalog, request.ads,
-                                    getattr(nav, "level_title", None)).play_level()
+        def play_level(*, dive=False):
+            player = Player(device, ocr, request.build, catalog, request.ads, getattr(nav, "level_title", None))
+            return player.play_level(dive=True) if dive else player.play_level()
 
         def resume_level():  # an interrupted run (its energy is spent): play it out; progress for run()
             play_level()
@@ -173,10 +182,10 @@ def make_runner(dry_run: bool, stop: threading.Event | None = None,
         cycle = 0
         while True:
             cycle += 1
-            if request.full and not state["routine_done"]:  # a retry after an error resumes at the part that broke
-                routine = Routine(device, ocr, nav, request.ads, play_level, request.build, catalog,
+            if request.full and request.routine_parts and not state["routine_done"]:
+                routine = Routine(device, ocr, nav, request.ads, lambda: play_level(dive=True), request.build, catalog,
                                   skip_fights=request.skip_fights)
-                routine.run_parts(state)
+                routine.run_parts(state, selected=request.routine_parts)
                 if routine.patrol_wait is not None:  # just opened by the routine: not again before the first level
                     state["patrol_next"] = _patrol_next(routine.patrol_wait, time.time())
             state["routine_done"] = True
@@ -185,30 +194,40 @@ def make_runner(dry_run: bool, stop: threading.Event | None = None,
                     return Report(results)
                 # Quick Patrol spends energy. Only when the routine (that task) is on,
                 # not on every start of a runs-only session.
-                if request.full:
+                if request.full and "patrol" in request.routine_parts:
                     _claim_patrol(Routine(device, ocr, nav, request.ads), state)
                 if request.repeat and _energy(nav) < config.MIN_RUN_ENERGY:
                     if nav.claim_free_energy() < config.MIN_RUN_ENERGY:
                         break
                 try:
                     played = _start_level(nav, request, state)
-                except StarsUnavailable as e:  # the star list is not on this account (yet)
-                    # A finished missing-stars scan already chose last beaten. Do not turn that
-                    # into Last unlocked because one lobby read missed the button.
-                    if state.get("stars_cleared"):
+                except LevelUnavailable as e:
+                    if (isinstance(e, StarsUnavailable) and not state.get("stars_cleared")
+                            and (request.level is None or state["latest_farm"])):
+                        log.warning("%s: playing the last unlocked level instead", e)
+                        state["no_stars"] = True  # remembered: no pinning, no more star list attempts
+                        request = state["request"] = replace(request, level=None, last_beaten=False, pending_stars=False)
+                        played = nav.start_latest(request.mode)
+                    elif request.loop:
+                        target = request.level
+                        if target is None:
+                            target = ("last beaten" if request.last_beaten or state.get("stars_cleared")
+                                      else "missing stars" if request.pending_stars else "last unlocked")
+                        log.warning("Farm waiting for operator: mode=%s, target=%s, reason=%s. "
+                                    "Press Stop to change the target or restart after it is unlocked.",
+                                    request.mode.value, target, e)
+                        while True:
+                            device.wait(config.ENERGY_WAIT_POLL)
+                    else:
                         raise
-                    log.warning("%s: playing the last unlocked level instead", e)
-                    state["no_stars"] = True  # remembered: no pinning, no more star list attempts
-                    request = state["request"] = replace(request, level=None, last_beaten=False, pending_stars=False)
-                    played = nav.start_latest(request.mode)
                 results.append(Player(device, ocr, request.build, catalog, request.ads,
                                        getattr(nav, "level_title", None)).play_level())
                 lobby = nav.go_to_lobby()
-                if state.get("latest_farm") and not state.get("no_stars"):
+                if results[-1] is not LevelScreen.UNKNOWN and state.get("latest_farm") and not state.get("no_stars"):
                     # Win the frontier → the new last unlocked (lobby start). Lose it → the
                     # previous beaten level. A win of that fallback tries the frontier again.
-                    nxt = next_farm_level(played, results[-1] is LevelScreen.VICTORY,
-                                          parse_level_number(lobby.level_title or ""), request.level)
+                    lobby_level = parse_level_number(lobby.level_title or "") if lobby.mode is request.mode else None
+                    nxt = next_farm_level(played, results[-1] is LevelScreen.VICTORY, lobby_level, request.level)
                     if nxt != request.level:
                         request = state["request"] = replace(request, level=nxt)
                 log.info("Level finished: %s (run %d)", results[-1].value, len(results))
@@ -227,6 +246,9 @@ def make_runner(dry_run: bool, stop: threading.Event | None = None,
         """attempt() until it finishes. On an error the emulator is closed and the next attempt starts
         it again (frozen emulator or game, crash, stuck screen). The same error more than
         MAX_SAME_ERROR times in a row (no level or routine part finished in between) stops the bot with that error."""
+        if request.mode is Mode.EXPEDITION:
+            from roguebot.expedition_policy import validate
+            validate(request.preferred_role, request.expedition_limit, request.expedition_repeat)
         if stop is not None:
             stop.clear()
         if pause is not None:
@@ -241,8 +263,8 @@ def make_runner(dry_run: bool, stop: threading.Event | None = None,
             except Stopped:
                 raise
             except Exception as e:
-                if dry_run or isinstance(e, (NoEnergyError, LevelUnavailable)) or (
-                        isinstance(e, LuxuryPassBlocked) or
+                if request.mode in (Mode.EXPEDITION, Mode.BOSS_RUSH) or isinstance(e, expedition.ExpeditionBlocked) or dry_run or isinstance(e, (NoEnergyError, LevelUnavailable)) or (
+                        isinstance(e, (LuxuryPassBlocked, DiveRecoveryBlocked, VaultRecoveryBlocked)) or
                         isinstance(e, EmulatorError) and e.key in PERMANENT_ERRORS):
                     raise
                 done = len(state["results"]) + len(state["parts"]) + state.get("resumed", 0)
@@ -290,11 +312,7 @@ class _FlushFileHandler(logging.Handler):
 
 def log_file_path() -> Path:
     """debug/bot.log next to the exe when frozen, else next to the repo. Not the process's cwd."""
-    if getattr(sys, "frozen", False):
-        root = Path(sys.executable).resolve().parent
-    else:
-        root = Path(__file__).resolve().parent.parent
-    return root / "debug" / "bot.log"
+    return settings.debug_dir() / "bot.log"
 
 
 def _log_to_file(level: int, path: Path | None = None) -> None:

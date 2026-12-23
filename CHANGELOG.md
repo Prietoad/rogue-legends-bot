@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.11
+- Add Boss Rush and Party Expedition modes.
+- Improve Dungeon Dive ticket-cost and skill-picker recognition, Crimson Tower reward handling, and Guild Vault claims.
+- Verify the Star Challenge mode when farming resumes and handle an unavailable target gracefully.
+
 ## 2.0.8
 - Fix Luxury Pass detection falsely blocking normal season-banner lobbies at startup.
 - Keep verified offer dismissal guarded and prevent purchases.

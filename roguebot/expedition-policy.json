@@ -1,0 +1,229 @@
+{
+  "status": "Provisional deterministic test policy; no measured win-rate claim",
+  "ranks": {
+    "Striker": {
+      "Quelling Strikes": 9700,
+      "Ultimate Opportunity": 9400,
+      "Raging Strikes": 9100,
+      "Blessing": 8800,
+      "Thornmail": 8500,
+      "Killer Instinct": 8200,
+      "Death Mark": 7900,
+      "Lethality": 7600,
+      "Blood for Blood": 7300,
+      "Provoke": 7000,
+      "Medica": 6700,
+      "Divine Caress": 6400,
+      "Inspiration": 6100,
+      "Motivating Ballad": 5800,
+      "Mercy Strike": 5500,
+      "Essential Dignity": 5200,
+      "Sacrifice": 4900,
+      "Combat Medic": 4600,
+      "Divine Link": 4300,
+      "Unyielding": 4000,
+      "Resolve": 3700,
+      "Generosity": 3400,
+      "Ascend": 3100,
+      "Legacy": 2800
+    },
+    "Guardian": {
+      "Thornmail": 9700,
+      "Provoke": 9400,
+      "Inspiration": 9100,
+      "Divine Caress": 8800,
+      "Medica": 8500,
+      "Blessing": 8200,
+      "Essential Dignity": 7900,
+      "Divine Link": 7600,
+      "Unyielding": 7300,
+      "Resolve": 7000,
+      "Sacrifice": 6700,
+      "Generosity": 6400,
+      "Ascend": 6100,
+      "Quelling Strikes": 5800,
+      "Motivating Ballad": 5500,
+      "Ultimate Opportunity": 5200,
+      "Raging Strikes": 4900,
+      "Combat Medic": 4600,
+      "Blood for Blood": 4300,
+      "Killer Instinct": 4000,
+      "Death Mark": 3700,
+      "Lethality": 3400,
+      "Mercy Strike": 3100,
+      "Legacy": 2800
+    },
+    "Support": {
+      "Blessing": 9700,
+      "Medica": 9400,
+      "Divine Caress": 9100,
+      "Essential Dignity": 8800,
+      "Thornmail": 8500,
+      "Inspiration": 8200,
+      "Provoke": 7900,
+      "Motivating Ballad": 7600,
+      "Generosity": 7300,
+      "Quelling Strikes": 7000,
+      "Ultimate Opportunity": 6700,
+      "Divine Link": 6400,
+      "Sacrifice": 6100,
+      "Unyielding": 5800,
+      "Ascend": 5500,
+      "Combat Medic": 5200,
+      "Raging Strikes": 4900,
+      "Killer Instinct": 4600,
+      "Blood for Blood": 4300,
+      "Resolve": 4000,
+      "Death Mark": 3700,
+      "Lethality": 3400,
+      "Mercy Strike": 3100,
+      "Legacy": 2800
+    }
+  },
+  "skills": [
+    {
+      "name": "Divine Link",
+      "role": "Guardian",
+      "rarity": "Legendary",
+      "description": "Self Aggro +50%. Every round, link to the lowest HP ally: 50% of the damage they take is redirected to you, and 5% of the damage they deal heals you."
+    },
+    {
+      "name": "Inspiration",
+      "role": "Guardian",
+      "rarity": "Legendary",
+      "description": "Self Aggro +100%. Every 2 turns, all allies gain +25% DEF (max 5 stacks)."
+    },
+    {
+      "name": "Legacy",
+      "role": "Guardian",
+      "rarity": "Legendary",
+      "description": "Self Aggro +50%. When you die, all allies gain +25% DMG Reduction for the rest of combat."
+    },
+    {
+      "name": "Provoke",
+      "role": "Guardian",
+      "rarity": "Legendary",
+      "description": "DMG Reduction +30%. For the first 2 turns, Self Aggro +500%."
+    },
+    {
+      "name": "Resolve",
+      "role": "Guardian",
+      "rarity": "Legendary",
+      "description": "Self Aggro +50%. When HP <30% for the first time, gain +80% DMG Reduction for 1 turn."
+    },
+    {
+      "name": "Sacrifice",
+      "role": "Guardian",
+      "rarity": "Legendary",
+      "description": "Self Aggro +50%. When using your Ultimate, sacrifice 25% of your current HP to give all allies a Shield of 25% of your Max HP. Cooldown: 4 turns."
+    },
+    {
+      "name": "Thornmail",
+      "role": "Guardian",
+      "rarity": "Legendary",
+      "description": "Self Aggro +50%, DMG Reduction +30%. When hit, reflect 400% of the damage to all enemies."
+    },
+    {
+      "name": "Unyielding",
+      "role": "Guardian",
+      "rarity": "Legendary",
+      "description": "Self Aggro +150%. Once per combat, fatal damage can't drop your HP below 1 for the rest of the round."
+    },
+    {
+      "name": "Quelling Strikes",
+      "role": "Striker",
+      "rarity": "Legendary",
+      "description": "Self Aggro -100%. Every turn, gain +5% ATK (max 5 stacks)."
+    },
+    {
+      "name": "Death Mark",
+      "role": "Striker",
+      "rarity": "Legendary",
+      "description": "Mark a random enemy: you always attack it and deal +25% damage to it. When it dies, the mark moves to another random enemy."
+    },
+    {
+      "name": "Combat Medic",
+      "role": "Support",
+      "rarity": "Legendary",
+      "description": "Your Weapon Attacks heal the lowest HP ally for 20% of your ATK."
+    },
+    {
+      "name": "Blessing",
+      "role": "Support",
+      "rarity": "Legendary",
+      "description": "DMG Dealt -40%. Every turn, all allies gain +4% DMG Boost and +4% DMG Reduction (max 10 stacks)."
+    },
+    {
+      "name": "Ascend",
+      "role": "Support",
+      "rarity": "Legendary",
+      "description": "DMG Dealt -30%. DMG Taken +20%. Self Aggro +50%. Your Ultimate revives a downed ally at 50% HP. Cooldown: 4 turns."
+    },
+    {
+      "name": "Divine Caress",
+      "role": "Support",
+      "rarity": "Legendary",
+      "description": "Every round, all allies gain a Shield of 5% of their Max HP."
+    },
+    {
+      "name": "Essential Dignity",
+      "role": "Support",
+      "rarity": "Legendary",
+      "description": "When damage leaves an ally below 50% HP, heal them for 200% of your ATK. Cooldown: 2 turns."
+    },
+    {
+      "name": "Generosity",
+      "role": "Support",
+      "rarity": "Legendary",
+      "description": "Self Aggro +50%. Your heals and Shields on allies are 40% stronger."
+    },
+    {
+      "name": "Medica",
+      "role": "Support",
+      "rarity": "Legendary",
+      "description": "Every round, all allies heal 5% of their Max HP."
+    },
+    {
+      "name": "Motivating Ballad",
+      "role": "Support",
+      "rarity": "Legendary",
+      "description": "DMG Dealt -25%. Every turn, all allies gain +10 Ultimate Gauge."
+    },
+    {
+      "name": "Blood for Blood",
+      "role": "Striker",
+      "rarity": "Legendary",
+      "description": "While HP >40%: ATK +70%, DMG Taken +40%."
+    },
+    {
+      "name": "Killer Instinct",
+      "role": "Striker",
+      "rarity": "Legendary",
+      "description": "DMG Boost +30%. Your healing effects -75%."
+    },
+    {
+      "name": "Lethality",
+      "role": "Striker",
+      "rarity": "Legendary",
+      "description": "When landing a Weapon Attack, gain +2% Crit Rate and +1% Crit DMG (max 20 stacks)."
+    },
+    {
+      "name": "Mercy Strike",
+      "role": "Striker",
+      "rarity": "Legendary",
+      "description": "Deal +30% damage to enemies below 25% HP."
+    },
+    {
+      "name": "Raging Strikes",
+      "role": "Striker",
+      "rarity": "Legendary",
+      "description": "Self Aggro +100%. Every turn, gain +10% ATK (max 10 stacks)."
+    },
+    {
+      "name": "Ultimate Opportunity",
+      "role": "Striker",
+      "rarity": "Legendary",
+      "description": "Start with a full Ultimate Gauge. Ultimate damage +50%."
+    }
+  ]
+}
