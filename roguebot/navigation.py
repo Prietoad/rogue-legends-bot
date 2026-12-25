@@ -76,6 +76,24 @@ def _still_there(button: Text, texts: list[Text]) -> bool:
                and abs(t.center[1] - button.center[1]) < 40 for t in texts)
 
 
+def read_screen(device: Device, ocr: Ocr) -> tuple:
+    """Screenshot + OCR, past the rewards of an opened bag or chest ("Bolsa de aprendiz/adepto/maestro"): any
+    reward can hold one, so the screen can cover any step. Only its "Toca para continuar" is ever tapped: a
+    chest shows a gem button ("Uno más x10") right above it. The text blinks: a faded one is waited for."""
+    for _ in range(config.BAG_FRAMES):
+        img = device.screenshot()
+        texts = ocr.read(img)
+        if not find(texts, labels.SKIP_ANIMATION):
+            break
+        more = find(texts, labels.TAP_TO_CONTINUE)
+        if more:
+            log.info("Rewards of an opened bag: continuing")
+            device.tap(*more.center)
+        else:
+            time.sleep(config.POLL_INTERVAL)
+    return img, texts
+
+
 class Navigator:
     def __init__(self, device: Device, ocr: Ocr, dry_run: bool = False, ads: bool = False, world: str | None = None):
         self.world = world  # the world to play (config.WORLDS), None = whichever the lobby shows
@@ -626,8 +644,7 @@ class Navigator:
     # --- helpers ------------------------------------------------------------------------
 
     def _capture(self) -> tuple:
-        img = self.device.screenshot()
-        return img, self.ocr.read(img)
+        return read_screen(self.device, self.ocr)
 
     def _capture_change(self, changed: Callable[[list[Text]], bool]) -> tuple:
         """Capture until changed(texts) (a tap's effect is visible) or CHANGE_TIMEOUT; returns the last

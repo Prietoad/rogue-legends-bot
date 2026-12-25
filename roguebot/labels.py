@@ -92,7 +92,7 @@ EXACT_BUTTONS = _l(                                  # buttons that just advance
     ("spin", "spin!", "claim", "next"),              # + dice duel won: CLAIM (not "Challenge Again"); "NEXT" (not translated): a trained skill's result
 )
 CONTINUE_BUTTONS = (                                 # buttons that just advance the game (substring)
-    _l("toca en cualquier lugar", "tap anywhere"),   # reward popups: "...para reclamar", "...to open!"
+    _l(("toca en cualquier lugar", "toca en cualquierlugar"), "tap anywhere"),   # reward popups: "...para reclamar", "...to open!"
     _l("toca para continuar", "tap to continue"),    # event outcome
 )
 DUEL_ROLL = _l("tirar", "roll")                      # exact
@@ -230,6 +230,7 @@ RESYNC = _l("resincronizar", "resync")                # exact; "Servidor descone
 GUILD_LIST = _l("lista de gremios", "guild list")      # the lobby's "Gremio" button without a guild: join or create one; en (?)
 OK = _l(("ok", "aceptar", "confirmar"), ("ok", "confirm"))  # exact; fight results (tower victory: "Confirmar")
 TAP_TO_CONTINUE = CONTINUE_BUTTONS[1]                  # tower / mines / pets result
+SKIP_ANIMATION = _l("omitir animacion", "skip animation")  # checkbox of an opened bag or chest's rewards; en (?)
 TAP_TO_CLAIM = CONTINUE_BUTTONS[0]                     # reward popups ("Tap anywhere to claim")
 RARITIES = (                                         # best first; exact match on the card's tag
     _l(("mitico", "mitica"), "mythic"),              # (?)

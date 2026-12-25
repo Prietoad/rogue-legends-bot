@@ -108,7 +108,7 @@ open class Routine(
             return Parts.SKIPPED
         }
         repeat(Config.MAX_MODE_ACTIONS) {
-            val screen = waitFor("arena screen") { img, texts -> claimOr(texts) { ModeScreens.parseArena(img, it, ocr) } }
+            val screen = waitFor("arena screen") { img, texts -> ModeScreens.parseArena(img, texts, ocr) }
             if (screen.tickets < 1) {
                 Log.info("Arena: no tickets left")
                 return Parts.DONE
@@ -128,7 +128,7 @@ open class Routine(
             return Parts.SKIPPED
         }
         tap(icon)
-        fun read() = waitFor("pet battles screen") { img, texts -> claimOr(texts) { ModeScreens.parsePetBattles(img, it, ocr) } }
+        fun read() = waitFor("pet battles screen") { img, texts -> ModeScreens.parsePetBattles(img, texts, ocr) }
         val main = read()
         if (main.tickets < 1) {
             Log.info("Pet Battles: no tickets left")
@@ -161,7 +161,7 @@ open class Routine(
      *  (`scroll`, when the list does not fit), then the free refresh, then the weakest. */
     private fun fightOpponent(mode: String, tickets: Int, scroll: Pair<P, P>? = null,
                               parse: (Frame, List<Text>) -> ModeScreens.ArenaOpponents?) {
-        fun read() = waitFor("$mode opponent list") { img, texts -> claimOr(texts) { parse(img, it) } }
+        fun read() = waitFor("$mode opponent list") { img, texts -> parse(img, texts) }
         var panel = read()
         var choice = ModeScreens.pickOpponent(panel.ownPower, panel.opponents)
         for (refresh in listOf(false, true)) {
@@ -194,7 +194,7 @@ open class Routine(
         var tickets = 0
         while (true) {  // no action limit: each cleared tower's chest gives tickets back
             if (tickets < 1) {  // read the tower screen (at the start, or after "Confirmar")
-                val screen = waitFor("tower screen") { _, texts -> claimOr(texts, ::towerOrChest) }
+                val screen = waitFor("tower screen") { _, texts -> towerOrChest(texts) }
                 tickets = screen.tickets
                 if (tickets < 1) {
                     Log.info("Tower: no tickets left")
@@ -215,7 +215,7 @@ open class Routine(
         val name = label.variants[0]
         var lost = false
         repeat(Config.MAX_MODE_ACTIONS) {
-            val popup = waitFor("dungeon popup") { _, texts -> claimOr(texts, ModeScreens::parseDungeonPopup) }
+            val popup = waitFor("dungeon popup") { _, texts -> ModeScreens.parseDungeonPopup(texts) }
             when {
                 popup.tickets < 1 -> {
                     if (popup.ad == null || !ads) {
@@ -247,7 +247,7 @@ open class Routine(
             return Parts.SKIPPED
         }
         repeat(Config.MAX_MODE_ACTIONS) {
-            val screen = waitFor("dojo screen") { img, texts -> claimOr(texts) { ModeScreens.parseDojo(img, it, ocr) } }
+            val screen = waitFor("dojo screen") { img, texts -> ModeScreens.parseDojo(img, texts, ocr) }
             when {
                 screen.chest != null -> {
                     Log.info("Dojo: claiming the progress chest")
@@ -274,7 +274,7 @@ open class Routine(
             return Parts.SKIPPED
         }
         repeat(Config.MAX_MODE_ACTIONS) {
-            val screen = waitFor("dungeon dive screen") { _, texts -> claimOr(texts, ModeScreens::parseDive) }
+            val screen = waitFor("dungeon dive screen") { _, texts -> ModeScreens.parseDive(texts) }
             if (screen.tickets < 1) {
                 Log.info("Dungeon Dive: no tickets left")
                 return Parts.DONE
@@ -305,7 +305,7 @@ open class Routine(
         tap(waitFor("mail popup") { _, texts -> ModeScreens.mailClaimAll(texts) })
         Log.info("Mail: claim all")
         clock.sleep(Config.UI_SETTLE)
-        waitFor("mail popup") { _, texts -> claimOr(texts, ModeScreens::mailClaimAll) }
+        waitFor("mail popup") { _, texts -> ModeScreens.mailClaimAll(texts) }
         return Parts.DONE
     }
 
@@ -334,7 +334,7 @@ open class Routine(
         val texts = lobbyTexts()
         val button = ModeScreens.patrolButton(texts) ?: fail("Patrol button not found in the lobby")
         tap(button)
-        var popup = waitFor("patrol popup") { _, t -> claimOr(t, ModeScreens::parsePatrol) }
+        var popup = waitFor("patrol popup") { _, t -> ModeScreens.parsePatrol(t) }
         patrolWait = popup.elapsed?.let { maxOf(0, Config.PATROL_CLAIM_AFTER - it).toDouble() }
         val elapsed = popup.elapsed
         // An unreadable counter is claimed too: past its 8 h cap it shows no time any more (a claim is free).
@@ -343,14 +343,14 @@ open class Routine(
             tap(popup.claim)
             patrolWait = Config.PATROL_CLAIM_AFTER.toDouble()
             clock.sleep(Config.UI_SETTLE)
-            popup = waitFor("patrol popup") { _, t -> claimOr(t, ModeScreens::parsePatrol) }
+            popup = waitFor("patrol popup") { _, t -> ModeScreens.parsePatrol(t) }
         } else {
             Log.info("Patrol: not claiming yet (counter ${elapsed / 3600}:${"%02d".format(elapsed % 3600 / 60)})")
         }
         press(popup.quick) { find(it, L.QUICK_PATROL_TEXT) != null }
         repeat(Config.MAX_MODE_ACTIONS) {
             val (quick, energy) = waitFor("quick patrol popup") { img, t ->
-                claimOr(t) { tt -> ModeScreens.parseQuickPatrol(img, tt)?.let { it to (Screens.parseEnergy(tt) ?: 0) } }
+                ModeScreens.parseQuickPatrol(img, t)?.let { it to (Screens.parseEnergy(t) ?: 0) }
             }
             when {
                 quick.video != null && ads -> {
@@ -383,7 +383,7 @@ open class Routine(
         tap(waitFor("guild hall") { _, t -> ModeScreens.guildHallDonate(t) })
         waitFor("donation popup") { _, t -> find(t, L.DONATION_TITLE) }
         repeat(Config.DONATE_FREE_MAX) {
-            val t = waitFor("donation popup") { _, tt -> claimOr(tt) { x -> if (find(x, L.DONATION_TITLE) != null) x else null } }
+            val t = waitFor("donation popup") { _, x -> if (find(x, L.DONATION_TITLE) != null) x else null }
             val free = ModeScreens.freeDonation(t)
             if (free == null) {
                 Log.info("Guild donation: no free donation left")
@@ -438,9 +438,9 @@ open class Routine(
         return plunder(own)
     }
 
-    /** A harbour tab, taking the guard's pay and reward popups that cover it. */
+    /** A harbour tab, taking the guard's pay that covers it. */
     private fun <T> harbour(texts: List<Text>, parse: (List<Text>) -> T?): T? {
-        val pay = ModeScreens.guardPay(texts) ?: return claimOr(texts, parse)
+        val pay = ModeScreens.guardPay(texts) ?: return parse(texts)
         Log.info("Voyages: collecting the pay for guarding a ship")
         tap(pay)
         return null
@@ -550,7 +550,7 @@ open class Routine(
         tap(waitFor("VIP cards screen") { _, t -> ModeScreens.vipClaimAll(t) })
         Log.info("VIP cards: claim all")
         clock.sleep(Config.UI_SETTLE)
-        waitFor("VIP cards screen") { _, t -> claimOr(t, ModeScreens::vipClaimAll) }
+        waitFor("VIP cards screen") { _, t -> ModeScreens.vipClaimAll(t) }
         return Parts.DONE
     }
 
@@ -588,7 +588,7 @@ open class Routine(
      *  button then opens the list of guilds to join (seen 2026-12-17), where nothing is tapped. */
     private fun openGuild(onMap: (List<Text>) -> Boolean): List<Text>? {
         device.tap(Config.GUILD_BUTTON)
-        val texts = waitFor("guild map") { _, t -> claimOr(t) { x -> if (find(x, L.GUILD_LIST) != null || onMap(x)) x else null } }
+        val texts = waitFor("guild map") { _, t -> if (find(t, L.GUILD_LIST) != null || onMap(t)) t else null }
         if (find(texts, L.GUILD_LIST) == null) return texts
         Log.info("Not in a guild (the list of guilds opened), skipping")
         return null
@@ -669,7 +669,7 @@ open class Routine(
             }
             val choice = ModeScreens.parseSkillChoice(c.second)
             if (choice == null) {
-                clock.sleep(Config.POLL_INTERVAL)
+                if (!tapAway(c.second)) clock.sleep(Config.POLL_INTERVAL)  // a reward shown before the result
                 continue
             }
             val skills = choiceSkills(c.second, choice)
@@ -715,14 +715,12 @@ open class Routine(
         return ModeScreens.parseTower(texts)
     }
 
-    /** Tap away reward popups, opened bags ("Toca para continuar") and popups that close by text; otherwise parse the screen. */
-    private fun <T> claimOr(texts: List<Text>, parse: (List<Text>) -> T?): T? {
+    /** Tap away a reward popup, rewards that show "Toca para continuar" (cards in the mail) or a popup that
+     *  closes by text. False if there is none. */
+    private fun tapAway(texts: List<Text>): Boolean {
         val away = find(texts, L.TAP_TO_CLAIM) ?: Screens.popupClose(texts) ?: find(texts, L.TAP_TO_CONTINUE)
-        if (away != null) {
-            tap(away)
-            return null
-        }
-        return parse(texts)
+        if (away != null) tap(away)
+        return away != null
     }
 
     private fun lobbyTexts(): List<Text> {
@@ -741,12 +739,14 @@ open class Routine(
         while (!changed(capture().second) && clock.now() < deadline) clock.sleep(Config.POLL_INTERVAL)
     }
 
+    /** What `parse` finds on the expected screen, tapping away every reward or popup that covers it. */
     private fun <T> waitFor(what: String, parse: (Frame, List<Text>) -> T?): T {
         val deadline = clock.now() + SCREEN_TIMEOUT
         var last: Pair<Frame, List<Text>>? = null
         while (clock.now() < deadline) {
             val c = capture()
             last = c
+            if (tapAway(c.second)) continue
             parse(c.first, c.second)?.let { return it }
             clock.sleep(Config.POLL_INTERVAL)
         }

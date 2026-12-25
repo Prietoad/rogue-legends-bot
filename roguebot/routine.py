@@ -13,7 +13,7 @@ from roguebot.mode_screens import (FightResult, back_arrow, tower_cleared, daily
                                    parse_dive, parse_dojo, parse_dungeon_popup, parse_fight_result, parse_own_power,
                                    parse_pet_battles, parse_pet_opponents, parse_plunder, parse_raid, pet_battles_icon, parse_skill_choice, parse_tower, parse_voyages, pick_opponent,
                                    pick_ship, ship_spots, vip_cards_icon, vip_claim_all, voyages_label)
-from roguebot.navigation import NavigationError, Navigator, _still_there
+from roguebot.navigation import NavigationError, Navigator, _still_there, read_screen
 from roguebot.play import PlayError
 from roguebot.screens import close_button, open_lobby, parse_energy, parse_skill_cards, popup_close, rarity_name
 from roguebot.skills import Catalog, Skill
@@ -112,7 +112,7 @@ class Routine:
             log.info("Arena: closed for now")
             return SKIPPED
         for _ in range(config.MAX_MODE_ACTIONS):
-            screen = self._wait_for(lambda img, texts: self._claim_or(texts, lambda t: parse_arena(img, t, self.ocr)),
+            screen = self._wait_for(lambda img, texts: parse_arena(img, texts, self.ocr),
                                     "arena screen")
             if screen.tickets < 1:
                 log.info("Arena: no tickets left")
@@ -151,7 +151,7 @@ class Routine:
         self._fail("Pet Battles did not run out of tickets")
 
     def _pet_battles(self, img, texts: list[Text]):
-        return self._claim_or(texts, lambda t: parse_pet_battles(img, t, self.ocr))
+        return parse_pet_battles(img, texts, self.ocr)
 
     def _pet_battles_icon(self) -> Text | None:
         """Its lobby icon; that column scrolls when there are many events: look at its lower half too."""
@@ -166,7 +166,7 @@ class Routine:
         """Opponent list (arena, pet battles): fight the highest one not stronger than us. None: the rows
         below (`scroll`, when the list does not fit), then the free refresh, then the weakest."""
         def read():
-            return self._wait_for(lambda img, texts: self._claim_or(texts, lambda t: parse(t, img, self.ocr)),
+            return self._wait_for(lambda img, texts: parse(texts, img, self.ocr),
                                   f"{mode} opponent list")
         panel = read()
         choice = pick_opponent(panel.own_power, panel.opponents)
@@ -198,7 +198,7 @@ class Routine:
         tickets = 0
         while True:  # no action limit: each cleared tower's chest gives tickets back, so a strong account climbs on
             if tickets < 1:  # read the tower screen (at the start, or after "Confirmar")
-                screen = self._wait_for(lambda img, texts: self._claim_or(texts, self._tower_or_chest), "tower screen")
+                screen = self._wait_for(lambda img, texts: self._tower_or_chest(texts), "tower screen")
                 tickets = screen.tickets
                 if tickets < 1:
                     log.info("Tower: no tickets left")
@@ -219,7 +219,7 @@ class Routine:
         self._open_mode(label)
         lost = False
         for _ in range(config.MAX_MODE_ACTIONS):
-            popup = self._wait_for(lambda img, texts: self._claim_or(texts, parse_dungeon_popup), "dungeon popup")
+            popup = self._wait_for(lambda img, texts: parse_dungeon_popup(texts), "dungeon popup")
             if popup.tickets < 1:
                 if not (popup.ad and self.ads):
                     log.info("%s: no tickets left", label.variants[0])
@@ -246,7 +246,7 @@ class Routine:
             log.info("Dojo: closed for now")
             return SKIPPED
         for _ in range(config.MAX_MODE_ACTIONS):
-            screen = self._wait_for(lambda img, texts: self._claim_or(texts, lambda t: parse_dojo(img, t, self.ocr)),
+            screen = self._wait_for(lambda img, texts: parse_dojo(img, texts, self.ocr),
                                     "dojo screen")
             if screen.chest:
                 log.info("Dojo: claiming the progress chest")
@@ -268,7 +268,7 @@ class Routine:
             log.info("Dungeon Dive: closed for now")
             return SKIPPED
         for _ in range(config.MAX_MODE_ACTIONS):
-            screen = self._wait_for(lambda img, texts: self._claim_or(texts, parse_dive), "dungeon dive screen")
+            screen = self._wait_for(lambda img, texts: parse_dive(texts), "dungeon dive screen")
             if screen.tickets < 1:
                 log.info("Dungeon Dive: no tickets left")
                 return DONE
@@ -301,7 +301,7 @@ class Routine:
         log.info("Mail: claim all")
         time.sleep(config.UI_SETTLE)
         # Reward popups ("Tap anywhere to claim") until the mail shows again; go_to_lobby closes it (✕).
-        self._wait_for(lambda img, texts: self._claim_or(texts, mail_claim_all), "mail popup")
+        self._wait_for(lambda img, texts: mail_claim_all(texts), "mail popup")
         return DONE
 
     def raid(self) -> str:
@@ -333,7 +333,7 @@ class Routine:
         if not button:
             self._fail("Patrol button not found in the lobby")
         self._tap(button)
-        popup = self._wait_for(lambda img, texts: self._claim_or(texts, parse_patrol), "patrol popup")
+        popup = self._wait_for(lambda img, texts: parse_patrol(texts), "patrol popup")
         # Seconds until the reward is worth claiming (None: unknown). Quick patrols are used up below.
         self.patrol_wait = None if popup.elapsed is None else max(0, config.PATROL_CLAIM_AFTER - popup.elapsed)
         # An unreadable counter is claimed too: past its 8 h cap it shows no time any more, and the bot
@@ -344,13 +344,13 @@ class Routine:
             self._tap(popup.claim)
             self.patrol_wait = config.PATROL_CLAIM_AFTER  # the counter starts again from 0
             time.sleep(config.UI_SETTLE)
-            popup = self._wait_for(lambda img, texts: self._claim_or(texts, parse_patrol), "patrol popup")
+            popup = self._wait_for(lambda img, texts: parse_patrol(texts), "patrol popup")
         else:
             log.info("Patrol: not claiming yet (counter %d:%02d)", popup.elapsed // 3600, popup.elapsed % 3600 // 60)
         self._press(popup.quick, lambda t: find(t, L.QUICK_PATROL_TEXT) is not None)
         for _ in range(config.MAX_MODE_ACTIONS):
-            quick, energy = self._wait_for(lambda img, texts: self._claim_or(
-                texts, lambda t: (q := parse_quick_patrol(img, t)) and (q, parse_energy(t) or 0)), "quick patrol popup")
+            quick, energy = self._wait_for(
+                lambda img, t: (q := parse_quick_patrol(img, t)) and (q, parse_energy(t) or 0), "quick patrol popup")
             if quick.video and self.ads:
                 log.info("Patrol: quick patrol with a free video")
                 self._tap(quick.video)
@@ -378,8 +378,7 @@ class Routine:
         self._wait_for(lambda img, texts: find(texts, L.DONATION_TITLE), "donation popup")
         for _ in range(config.DONATE_FREE_MAX):
             # Reward popups ("Tap anywhere to claim") until the donation popup shows again.
-            texts = self._wait_for(lambda img, texts: self._claim_or(
-                texts, lambda t: find(t, L.DONATION_TITLE) and t), "donation popup")
+            texts = self._wait_for(lambda img, t: find(t, L.DONATION_TITLE) and t, "donation popup")
             free = free_donation(texts)
             if not free:
                 log.info("Guild donation: no free donation left")
@@ -428,13 +427,13 @@ class Routine:
         return self._plunder(own)
 
     def _harbour(self, texts: list[Text], parse: Callable):
-        """A harbour tab, taking the guard's pay and reward popups that cover it."""
+        """A harbour tab, taking the guard's pay that covers it."""
         pay = guard_pay(texts)
         if pay:
             log.info("Voyages: collecting the pay for guarding a ship")
             self._tap(pay)
             return None
-        return self._claim_or(texts, parse)
+        return parse(texts)
 
     def _send_ship(self, dock: tuple[int, int]) -> None:
         """A free dock's dialog: the strongest allied guard on the list (without one, the second plunder of
@@ -533,7 +532,7 @@ class Routine:
         log.info("VIP cards: claim all")
         time.sleep(config.UI_SETTLE)
         # Reward popups ("Tap anywhere to claim") until the VIP screen shows again.
-        self._wait_for(lambda img, texts: self._claim_or(texts, vip_claim_all), "VIP cards screen")
+        self._wait_for(lambda img, texts: vip_claim_all(texts), "VIP cards screen")
         return DONE
 
     # --- steps ---------------------------------------------------------------------------
@@ -570,7 +569,7 @@ class Routine:
         """Lobby → guild map; its texts once `on_map` finds what the part needs. None without a guild: the
         lobby's button then opens the list of guilds to join (seen 2026-12-17), where nothing is tapped."""
         self.device.tap(*config.GUILD_BUTTON)
-        texts = self._wait_for(lambda img, t: self._claim_or(t, lambda t: (find(t, L.GUILD_LIST) or on_map(t)) and t),
+        texts = self._wait_for(lambda img, t: (find(t, L.GUILD_LIST) or on_map(t)) and t,
                                "guild map")
         if find(texts, L.GUILD_LIST):
             log.info("Not in a guild (the list of guilds opened), skipping")
@@ -643,7 +642,8 @@ class Routine:
                 return result
             choice = parse_skill_choice(texts)
             if not choice:
-                time.sleep(config.POLL_INTERVAL)
+                if not self._tap_away(texts):  # a reward shown before the result
+                    time.sleep(config.POLL_INTERVAL)
                 continue
             skills = self._choice_skills(texts, choice)
             order = shop_order(skills, self.build, state, can_reroll=False)  # wanted first, then rarest
@@ -687,15 +687,14 @@ class Routine:
             return None
         return parse_tower(texts)
 
-    def _claim_or(self, texts: list[Text], parse: Callable):
-        """Tap away reward popups ("Tap anywhere to claim"), opened bags ("Bolsa de adepto" after a tower:
-        "Toca para continuar") and popups that close by text (arena season promotion: "Felicidades por tu
-        ascenso!"); otherwise parse the screen."""
+    def _tap_away(self, texts: list[Text]) -> bool:
+        """Tap away a reward popup ("Tap anywhere to claim"), rewards that show "Toca para continuar" (cards
+        in the mail) or a popup that closes by text (arena season promotion: "Felicidades por tu ascenso!").
+        False if there is none."""
         away = find(texts, L.TAP_TO_CLAIM) or popup_close(texts) or find(texts, L.TAP_TO_CONTINUE)
         if away:
             self._tap(away)
-            return None
-        return parse(texts)
+        return away is not None
 
     def _lobby_texts(self) -> list[Text]:
         """The lobby's texts. The game can open a screen by itself right after the lobby shows (new
@@ -715,9 +714,12 @@ class Routine:
             time.sleep(config.POLL_INTERVAL)
 
     def _wait_for(self, parse: Callable, what: str):
+        """What `parse` finds on the expected screen, tapping away every reward or popup that covers it."""
         deadline = time.monotonic() + SCREEN_TIMEOUT
         while time.monotonic() < deadline:
             img, texts = self._capture()
+            if self._tap_away(texts):
+                continue
             found = parse(img, texts)
             if found:
                 return found
@@ -727,8 +729,7 @@ class Routine:
     # --- helpers -------------------------------------------------------------------------
 
     def _capture(self) -> tuple:
-        img = self.device.screenshot()
-        return img, self.ocr.read(img)
+        return read_screen(self.device, self.ocr)
 
     def _tap(self, t: Text) -> None:
         self.device.tap(*t.center)

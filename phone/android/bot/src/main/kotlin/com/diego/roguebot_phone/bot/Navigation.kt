@@ -569,7 +569,22 @@ open class Navigator(
 
     // --- helpers ---
 
+    /** Screenshot + OCR, past the rewards of an opened bag or chest ("Bolsa de aprendiz/adepto/maestro"): any
+     *  reward can hold one, so the screen can cover any step. Only its "Toca para continuar" is ever tapped: a
+     *  chest shows a gem button ("Uno más x10") right above it. The text blinks: a faded one is waited for. */
     open fun capture(): Pair<Frame, List<Text>> {
+        repeat(Config.BAG_FRAMES - 1) {
+            val img = device.screenshot()
+            val texts = ocr.read(img)
+            if (find(texts, L.SKIP_ANIMATION) == null) return img to texts
+            val more = find(texts, L.TAP_TO_CONTINUE)
+            if (more != null) {
+                Log.info("Rewards of an opened bag: continuing")
+                tapText(more)
+            } else {
+                clock.sleep(Config.POLL_INTERVAL)
+            }
+        }
         val img = device.screenshot()
         return img to ocr.read(img)
     }

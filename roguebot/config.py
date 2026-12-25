@@ -141,6 +141,7 @@ POLL_INTERVAL = 0.3          # between captures while waiting (one capture + OCR
 OCR_THREADS = 4              # every core (-1) took 1.95 s CPU per OCR for 0.43 s; 4 threads 1.48 s for 0.49 s
 WAIT_SCREEN_FRAMES = 150                 # frames in a row (~3 min) on the same tapless screen (auto-play, not a fight) -> stop: a green button once passed for auto-play
 UNKNOWN_SCREEN_TIMEOUT = 20              # unrecognized for this long -> stop and save a screenshot
+BAG_FRAMES = 20                # frames to get past the rewards of an opened bag (navigation.read_screen)
 UI_SETTLE = 0.7              # after taps; every step re-reads the screen, so this only spares a wasted capture
 SCROLL_SETTLE = 0.8          # after a list swipe (the star list also waits for the target card to stop moving)
 VIDEO_SETTLE = 3             # after starting a reward video (VIP skips the ad itself)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.16.1 (2026-12-25)
+- **Bags given as a reward are handled everywhere.** 1.16.0 tapped away the tower's "Bolsa de adepto", but only at certain steps. Now the bot gets past that screen wherever it reads the game: tower, modes, guild, mail, lobby, starting a level, in a fight. It knows every bag (Aprendiz, Adepto, Maestro) and chest rewards.
+- The "Toca para continuar" text on that screen blinks, and the bot could miss it. It now waits until the text shows. It taps only that text, because chest rewards have a gem button right above it.
+- Other rewards that covered a screen no longer make a routine part fail, for example the cards received in the mail, or a reward shown before the daily rewards.
+
 ## 1.16.0 (2026-12-25)
 - **New routine part: Pet Battles ("Batallas de Mascotas").** It runs after the patrol. The bot opens the stadium icon in the lobby's right column, optimizes the team with "Optimización Auto", then fights while there are tickets: the highest opponent in the list that is not stronger than your team. If all are stronger it scrolls the list, uses the free refresh, and only then fights the weakest. Accounts without the mode skip it. Tried live: 3 tickets played.
 - **Guild voyages:**

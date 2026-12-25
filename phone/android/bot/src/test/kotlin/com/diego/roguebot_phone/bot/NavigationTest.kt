@@ -253,6 +253,23 @@ class NavigationTest {
     }
 
     @Test
+    fun aBagIsPassedWhereverTheScreenIsRead() {
+        L.setLanguage("es")  // any reward can hold one; its text blinks, and a chest has a gem button above it
+        val faded = listOf(t("Bolsa de aprendiz", 560, 240, 880, 300), t("Omitir Animación", 600, 1965, 910, 2015))
+        val gems = listOf(t("2980", 700, 2100, 810, 2155), t("Uno más x10", 580, 2160, 855, 2208))
+        val frames = ArrayDeque(listOf(faded, faded + gems + t("Toca para continuar", 560, 2335, 875, 2380), ES_LOBBY))
+        val ocr = object : Ocr { override fun read(img: Frame, region: Region?) = frames.removeFirst() }
+        val device = FakeDevice()
+        assertEquals(ES_LOBBY, Navigator(device, ocr, clock = clock).capture().second)
+        assertEquals(listOf(P(717, 2357)), device.taps)
+        // never gone and no text to tap: nothing is guessed, and it ends
+        val stuck = FakeDevice()
+        val same = object : Ocr { override fun read(img: Frame, region: Region?) = faded }
+        assertEquals(faded, Navigator(stuck, same, clock = clock).capture().second)
+        assertEquals(emptyList<P>(), stuck.taps)
+    }
+
+    @Test
     fun energyVideosAreWatchedOnlyWithAds() {
         L.setLanguage("es")
         val lobby = ES_LOBBY + t("20/32", 820, 70, 890, 100)

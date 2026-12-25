@@ -866,5 +866,72 @@ def test_a_bag_opened_after_the_tower_is_tapped_away(monkeypatch):
     """Seen 2026-12-17..18: "Bolsa de adepto" + "Toca para continuar" failed the tower and restarted MuMu 10 times."""
     labels.set_language("es")
     r = make([])
-    assert r._claim_or([Text("Bolsa de adepto", 600, 250, 860, 300), Text("Toca para continuar", 560, 2335, 875, 2380)], lambda t: t) is None
+    assert r._tap_away([Text("Bolsa de adepto", 600, 250, 860, 300), Text("Toca para continuar", 560, 2335, 875, 2380)])
     assert r.device.taps == [(717, 2357)]
+
+
+# --- Rewards of an opened bag, anywhere ---------------------------------------------------
+
+@pytest.fixture
+def real_screens(ocr, monkeypatch):
+    """Routine or Navigator fed with real screenshots, through the real screen reading."""
+    from pathlib import Path
+    from conftest import fixture_image
+    from roguebot.navigation import Navigator
+    labels.set_language("es")
+    monkeypatch.setattr(routine.time, "sleep", lambda s: None)
+
+    def build(cls, *names):
+        frames = iter(names)
+        device = FakeDevice()
+        device.screenshot = lambda: fixture_image(Path(__file__).parent / "fixtures" / next(frames))
+        return Navigator(device, ocr) if cls is Navigator else Routine(device, ocr, FakeNav())
+    return build
+
+
+BAG_CONTINUE = (717, 2357)
+
+
+@pytest.mark.parametrize("what", ["routine", "navigator"])
+def test_a_bag_is_passed_wherever_the_screen_is_read(real_screens, what):
+    """Requested 2026-12-25: any reward can hold a bag. Its text blinks: a faded frame is waited out."""
+    from roguebot.navigation import Navigator
+    bot = real_screens(Navigator if what == "navigator" else Routine,
+                       "bag_continue_faded.png", "tower_bag_rewards.png", "modes_list_arena_closed.png")
+    _, texts = bot._capture()
+    assert routine.is_modes_list(texts) and bot.device.taps == [BAG_CONTINUE]
+
+
+def test_chest_rewards_never_tap_the_gem_button(real_screens):
+    """Its "2980 / Uno más x10" gem button is right above the text (2127..2184)."""
+    r = real_screens(Routine, "chest_rewards_gem_button.png", "modes_list_arena_closed.png")
+    r._capture()
+    (x, y), = r.device.taps
+    assert abs(x - 717) < 5 and abs(y - 2355) < 5
+
+
+def test_a_bag_that_never_goes_away_does_not_hang(real_screens):
+    r = real_screens(Routine, *["bag_continue_faded.png"] * routine.config.BAG_FRAMES)
+    r._capture()
+    assert r.device.taps == []  # no text to tap: nothing is guessed
+
+
+def test_cards_in_the_mail_are_tapped_away(real_screens):
+    """Seen 2026-11-24 and 12-06: they covered the mail popup after "Reclamar todo" and the part failed."""
+    r = real_screens(Routine, "mail_cards_continue.png", "mail.png")
+    assert r._wait_for(lambda img, texts: routine.mail_claim_all(texts), "mail popup")
+    (x, y), = r.device.taps
+    assert abs(x - 719) < 5 and abs(y - 2500) < 5
+
+
+def test_a_reward_over_any_awaited_screen_is_claimed(real_screens):
+    """Seen 2026-12-10: "Toca en cualquierlugar para reclamar" (words joined) failed the daily rewards part."""
+    r = real_screens(Routine, "power_path_reward.png", "mail.png")
+    assert r._wait_for(lambda img, texts: routine.mail_claim_all(texts), "mail popup")
+    assert len(r.device.taps) == 1 and abs(r.device.taps[0][1] - 2323) < 5
+
+
+def test_a_reward_during_a_fight_is_tapped_away():
+    labels.set_language("es")
+    r = make([[Text("Bolsa de adepto", 600, 250, 860, 300), Text("Toca para continuar", 560, 2335, 875, 2380)], WON])
+    assert r._fight().victory and r.device.taps == [(717, 2357), (719, 2298)]

@@ -1,5 +1,8 @@
 # Changelog (phone app)
 
+## 0.11.1 (2026-12-25)
+- Same change as the desktop bot 1.16.1: bags and chests given as a reward are handled wherever they show up, and other rewards that cover a screen are tapped away. Not tried on a phone yet.
+
 ## 0.11.0 (2026-12-25)
 - Same changes as the desktop bot 1.16.0: the new Pet Battles part, guild voyages that send your ships and read the new rival ship panel, the Portal del Caos fixes, every cursed vendor term rated, and popups over the lobby no longer taken for the lobby. If the lobby stops reacting to taps, the app brings the game to the front and plays the lost parts again. Not tried on a phone yet.
 

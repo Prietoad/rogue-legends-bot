@@ -556,6 +556,19 @@ class RoutineTest {
         assertEquals(listOf(Config.MENU_BUTTON, P(398, 473), P(942, 1847), P(720, 2320)), device.taps)
     }
 
+    @Test
+    fun rewardsOverAnAwaitedScreenOrAFightAreTappedAway() {
+        L.setLanguage("es")
+        val cards = MAIL + t("Toca para continuar", 560, 2478, 875, 2522)  // seen: over the mail, after "Reclamar todo"
+        val r = make(ES_LOBBY, ES_MENU, MAIL, cards, MAIL)
+        assertEquals(Parts.DONE, r.mail())
+        assertEquals(P(717, 2500), device.taps.last())
+        device.taps.clear()
+        val bag = listOf(t("Bolsa de adepto", 600, 250, 860, 300), t("Toca para continuar", 560, 2335, 875, 2380))
+        assertTrue(make(bag, listOf(t("¡VICTORIA!", 520, 860, 920, 940), t("Confirmar", 533, 2255, 906, 2341))).fight().victory)
+        assertEquals(listOf(P(717, 2357), P(719, 2298)), device.taps)
+    }
+
     // --- guild voyages ---
 
     private val voyageLobby = GUILD_LOBBY + t("262,9m", 221, 109, 396, 167)

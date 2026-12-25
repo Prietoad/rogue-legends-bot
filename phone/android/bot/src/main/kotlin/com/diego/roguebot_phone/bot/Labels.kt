@@ -76,7 +76,7 @@ object L {
     // In level
     val SKILL_PROMPT = l("selecciona una habilidad", "select a skill")
     val EXACT_BUTTONS = l(listOf("girar", "girar!", "reclamar", "next"), listOf("spin", "spin!", "claim", "next"))  // "NEXT" (not translated): a trained skill's result
-    val CONTINUE_BUTTONS = listOf(l("toca en cualquier lugar", "tap anywhere"), l("toca para continuar", "tap to continue"))
+    val CONTINUE_BUTTONS = listOf(l(listOf("toca en cualquier lugar", "toca en cualquierlugar"), "tap anywhere"), l("toca para continuar", "tap to continue"))
     val DUEL_ROLL = l("tirar", "roll")
     val DUEL_STAND = l("resistir", "stand")
     val DUEL_SCORE_PREFIX = l("yo", "me")
@@ -207,6 +207,7 @@ object L {
     val RESUME_ADVENTURE = l(listOf("continuar la aventura", "aventura en curso"), listOf("continue adventure", "ongoing adventure"))  // buttons: Abandonar / Confirmar
     val OK = l(listOf("ok", "aceptar", "confirmar"), listOf("ok", "confirm"))
     val TAP_TO_CONTINUE = CONTINUE_BUTTONS[1]
+    val SKIP_ANIMATION = l("omitir animacion", "skip animation")  // checkbox of an opened bag or chest's rewards; en guessed
     val TAP_TO_CLAIM = CONTINUE_BUTTONS[0]
     val RARITIES = listOf(  // best first; exact match on the card's tag
         l(listOf("mitico", "mitica"), "mythic"),

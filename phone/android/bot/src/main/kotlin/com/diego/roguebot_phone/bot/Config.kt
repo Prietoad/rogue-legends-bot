@@ -134,6 +134,7 @@ object Config {
     const val POLL_INTERVAL = 0.3
     const val WAIT_SCREEN_FRAMES = 150  // frames in a row (~3 min) on the same tapless screen (auto-play, not a fight) -> stop
     const val UNKNOWN_SCREEN_TIMEOUT = 20.0
+    const val BAG_FRAMES = 20  // frames to get past the rewards of an opened bag (Navigator.capture)
     const val UI_SETTLE = 0.7
     const val SCROLL_SETTLE = 0.8
     const val VIDEO_SETTLE = 3.0
