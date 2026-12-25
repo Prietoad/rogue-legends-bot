@@ -126,29 +126,58 @@ object ModeScreens {
     data class Opponent(val power: Long, val challenge: Text?)
     data class ArenaOpponents(val ownPower: Long, val opponents: List<Opponent>, val freeRefresh: Text?)
 
-    /** The opponent panel. With [img] and [ocr], a power that full-frame OCR garbles ("3,3m" read as
+    /** Where an opponent list shows our power, its rows and their powers. */
+    private class PanelLayout(val title: Label, val ownY: Pair<Int, Int>, val ownRegion: Region, val rowsY: Pair<Int, Int>,
+                              val powerX: Pair<Int, Int>, val powerBelow: Pair<Int, Int>)
+
+    private val ARENA_PANEL = PanelLayout(L.ARENA_PANEL, Config.ARENA_POWER_Y, Config.ARENA_POWER_REGION, Config.ARENA_ROWS_Y,
+        Config.ARENA_ROW_POWER_X, Config.ARENA_ROW_POWER_BELOW)
+    private val PET_PANEL = PanelLayout(L.PET_PANEL, Config.PET_POWER_Y, Config.PET_POWER_REGION, Config.PET_ROWS_Y,
+        Config.PET_ROW_POWER_X, Config.PET_ROW_POWER_BELOW)
+
+    fun parseArenaOpponents(texts: List<Text>, img: Frame? = null, ocr: Ocr? = null) = parseOpponents(ARENA_PANEL, texts, img, ocr)
+
+    /** Pet Battles "Elige oponente": 5 rows, 4 whole on screen. */
+    fun parsePetOpponents(texts: List<Text>, img: Frame? = null, ocr: Ocr? = null) = parseOpponents(PET_PANEL, texts, img, ocr)
+
+    /** An opponent panel. With [img] and [ocr], a power that full-frame OCR garbles ("3,3m" read as
      *  "'mε", seen live) is re-read from a crop, so no opponent is left out of the choice. */
-    fun parseArenaOpponents(texts: List<Text>, img: Frame? = null, ocr: Ocr? = null): ArenaOpponents? {
+    private fun parseOpponents(at: PanelLayout, texts: List<Text>, img: Frame?, ocr: Ocr?): ArenaOpponents? {
         fun cropPower(region: Region): Long? =
             if (img == null || ocr == null) null else ocr.read(img, region).firstNotNullOfOrNull { parsePower(it.norm) }
 
-        if (find(texts, L.ARENA_PANEL) == null) return null
+        if (find(texts, at.title) == null) return null
         val own = texts.firstNotNullOfOrNull { t ->
-            if (t.center.y > Config.ARENA_POWER_Y.first && t.center.y < Config.ARENA_POWER_Y.second && t.center.x < Config.ARENA_ROW_POWER_X.second)
-                parsePower(t.norm) else null
-        } ?: cropPower(Config.ARENA_POWER_REGION) ?: return null
+            if (t.center.y > at.ownY.first && t.center.y < at.ownY.second && t.center.x < at.ownRegion.x2) parsePower(t.norm) else null
+        } ?: cropPower(at.ownRegion) ?: return null
         val opponents = ArrayList<Opponent>()
         for (b in texts) {
-            if (!(matches(b, L.CHALLENGE, exact = true) && b.center.y > Config.ARENA_ROWS_Y.first && b.center.y < Config.ARENA_ROWS_Y.second)) continue
-            val (lo, hi) = Config.ARENA_ROW_POWER_BELOW
+            if (!(matches(b, L.CHALLENGE, exact = true) && b.center.y > at.rowsY.first && b.center.y < at.rowsY.second)) continue
+            val (lo, hi) = at.powerBelow
             val power = texts.firstNotNullOfOrNull { t ->
                 val dy = t.center.y - b.center.y
-                if (t.center.x > Config.ARENA_ROW_POWER_X.first && t.center.x < Config.ARENA_ROW_POWER_X.second && dy > lo && dy < hi) parsePower(t.norm) else null
-            } ?: cropPower(Region(Config.ARENA_ROW_POWER_X.first, b.center.y + lo, Config.ARENA_ROW_POWER_X.second, b.center.y + hi))
+                if (t.center.x > at.powerX.first && t.center.x < at.powerX.second && dy > lo && dy < hi) parsePower(t.norm) else null
+            } ?: cropPower(Region(at.powerX.first, b.center.y + lo, at.powerX.second, b.center.y + hi))
             if (power != null) opponents.add(Opponent(power, b))
         }
         opponents.sortBy { it.challenge!!.center.y }  // list order, top first
         return ArenaOpponents(own, opponents, find(texts, L.FREE_REFRESH))
+    }
+
+    /** The lobby's "Batallas de Mascotas" icon, right column ("Fondo de Mascota Mítica" is on the left). */
+    fun petBattlesIcon(texts: List<Text>): Text? =
+        texts.firstOrNull { matches(it, L.PET_BATTLES_ICON) && it.center.x > Config.LOBBY_RIGHT_ICONS_MIN_X }
+
+    /** `team`: "Mi equipo", the team screen with "Optimización Auto". */
+    data class PetBattlesScreen(val challenge: Text, val team: Text, val tickets: Int)
+
+    /** Pet Battles main screen (not under its opponent list, where its texts show dimmed). */
+    fun parsePetBattles(img: Frame, texts: List<Text>, ocr: Ocr): PetBattlesScreen? {
+        if (texts.none { matches(it, L.PET_BATTLES) && it.center.y < Config.TOP_BAR_MAX_Y } || find(texts, L.PET_PANEL) != null) return null
+        val button = bottomChallenge(texts) ?: return null
+        val team = find(texts, L.PET_TEAM) ?: return null
+        val digits = ocr.read(img, Config.PET_TICKETS_REGION).firstOrNull { it.norm.isDigits() } ?: return null
+        return PetBattlesScreen(button, team, digits.norm.toInt())
     }
 
     /** The highest opponent in the list (it gives the most arena points) that is not stronger than us,
@@ -268,10 +297,44 @@ object ModeScreens {
 
     data class VoyageScreen(val voyagesLeft: Int?, val collect: Text?, val plunderTab: Text?)
 
-    /** The harbour's "Viaje" tab: our docks, a ship back to collect, the voyages left today. */
+    /** The harbour's "Viaje" tab: our docks, a ship back to collect, the voyages left today. null under a
+     *  dialog or popup (its texts can show through). */
     fun parseVoyages(texts: List<Text>): VoyageScreen? {
         val left = find(texts, L.VOYAGES_LEFT) ?: return null
+        if (find(texts, L.VOYAGE_DURATION) != null || find(texts, L.VOYAGE_GUARDS) != null || find(texts, L.GUARD_PAY) != null) return null
         return VoyageScreen(count(left)?.first, find(texts, L.VOYAGE_COLLECT, exact = true), plunderTab(texts))
+    }
+
+    /** "Paga del Guardia Aliado" (we guarded a guildmate's ship): its "Recolectar". It covers the harbour. */
+    fun guardPay(texts: List<Text>): Text? =
+        if (find(texts, L.GUARD_PAY) != null) find(texts, L.VOYAGE_COLLECT, exact = true) else null
+
+    /** Our docks without a ship ("+"), left to right; never the paid third one, nor under a popup. */
+    fun freeDocks(img: Frame): List<P> = colorSpots(img, Config.VOYAGE_DOCKS_Y, Config.VOYAGE_PLUS_HSV, Config.VOYAGE_PLUS_CELLS,
+        Config.VOYAGE_PLUS_MIN, Config.VOYAGE_PLUS_GAP).sortedBy { it.x }
+
+    /** `choose`: "Elegir" the allied guard; null once there is one ("Cambiar"). */
+    data class SendDialog(val sail: Text, val choose: Text?)
+
+    /** A free dock's dialog ("Barco Común"), not under the guard list. */
+    fun parseSend(texts: List<Text>): SendDialog? {
+        val sail = find(texts, L.VOYAGE_SAIL, exact = true) ?: return null
+        if (find(texts, L.VOYAGE_DURATION) == null || find(texts, L.VOYAGE_GUARDS) != null) return null
+        return SendDialog(sail, find(texts, L.VOYAGE_CHOOSE, exact = true))
+    }
+
+    /** The allied guard list's rows (power, "Elegir"), strongest first; null on another screen. */
+    fun parseGuards(texts: List<Text>): List<Opponent>? {
+        if (find(texts, L.VOYAGE_GUARDS) == null) return null
+        val (lo, hi) = Config.VOYAGE_GUARD_POWER_BELOW
+        val (x0, x1) = Config.VOYAGE_GUARD_POWER_X
+        return texts.filter { matches(it, L.VOYAGE_CHOOSE, exact = true) && it.center.y > Config.VOYAGE_GUARD_ROWS_Y.first &&
+            it.center.y < Config.VOYAGE_GUARD_ROWS_Y.second }.map { b ->
+            Opponent(texts.firstNotNullOfOrNull { t ->
+                val dy = t.center.y - b.center.y
+                if (t.center.x > x0 && t.center.x < x1 && dy > lo && dy < hi) parsePower(t.norm) else null
+            } ?: 0, b)
+        }.sortedByDescending { it.power }
     }
 
     fun plunderTab(texts: List<Text>): Text? =
@@ -296,16 +359,28 @@ object ModeScreens {
         val header = find(panel, L.PLUNDER_SHIP)
         var ship: Ship? = null
         if (header != null) {
-            val name = SHIP_NAME_TAIL_RE.replace(SHIP_ARRIVAL_RE.split(header.norm)[0], "")
+            val named = if (matches(header, L.SHIP_NAMED)) header.norm else panel.firstOrNull {
+                it.center.y > Config.PLUNDER_NAME_Y.first && it.center.y < Config.PLUNDER_NAME_Y.second && it.center.x < 720
+            }?.norm ?: ""
+            val name = SHIP_NAME_TAIL_RE.replace(SHIP_ARRIVAL_RE.split(named)[0], "")
             val tier = panel.firstNotNullOfOrNull { shipTier(it) }
             val r = Config.PLUNDER_POWER_REGION
             val power = panel.firstNotNullOfOrNull {
                 if (it.center.x > r.x1 && it.center.x < r.x2 && it.center.y > r.y1 && it.center.y < r.y2) parsePower(it.norm) else null
             } ?: if (img != null && ocr != null) ocr.read(img, r).firstNotNullOfOrNull { parsePower(it.norm) } else null
             val done = count(find(panel, L.PLUNDERED))
-            ship = Ship(name, tier, power, done != null && done.first >= done.second, find(panel, L.PLUNDER, exact = true))
+            val plundered = if (done != null) done.first >= done.second else img != null && noPlunderLeft(img)
+            ship = Ship(name, tier, power, plundered, find(panel, L.PLUNDER, exact = true))
         }
         return PlunderScreen(attempts, ship, find(texts, L.FREE_REFRESH))
+    }
+
+    /** Both sword icons of the panel dark: the ship was plundered twice (a red one = a plunder left). */
+    private fun noPlunderLeft(img: Frame): Boolean = Config.PLUNDER_SWORDS.all { box ->
+        var red = 0
+        for (y in box.y1 until box.y2) for (x in box.x1 until box.x2)
+            if (img.r(x, y) > 180 && img.g(x, y) < 110 && img.b(x, y) < 140) red++
+        red < Config.PLUNDER_SWORD_RED_MIN * (box.x2 - box.x1) * (box.y2 - box.y1)
     }
 
     /** Rival ships on the plunder tab's sea (unlabeled: found by their wooden hulls), best match first. */

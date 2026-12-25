@@ -12,8 +12,8 @@ from roguebot.device import Device
 from roguebot.mode_screens import back_arrow, parse_fight_result, tower_cleared
 from roguebot.screens import (Card, LevelScreen, Lobby, Mode, chaos_energy, chaos_map, chaos_nodes, classify_level_screen,
                               close_button, close_button_any_size, parse_chaos_card,
-                              footer_visible, is_loading, is_star_list, lobby_behind, outside_tap_clear,
-                              parse_elite_dialog, parse_energy, parse_energy_popup, parse_lobby, parse_star_list,
+                              footer_visible, is_loading, is_star_list, lobby_behind, open_lobby, outside_tap_clear,
+                              parse_elite_dialog, parse_energy, parse_energy_popup, parse_star_list,
                               parse_world_map, popup_close, resume_prompt, tutorial_hand, update_required)
 from roguebot.vision import Ocr, Text, find, parse_level_number
 
@@ -153,23 +153,14 @@ class Navigator:
         the lowest "Intensidad" is played, so runs go further). False, with nothing started, when the
         portal's own energy can't pay the node."""
         img, texts = self._open_chaos()
-        energy, nodes = chaos_energy(texts), self._settled_nodes(img)
-        if not nodes:
+        energy = chaos_energy(texts)
+        nodes, cards = self._chaos_cards(img)
+        if not cards:  # read once more: a tap the map ignored, a node still hidden
+            img, _ = self._capture()
+            nodes, cards = self._chaos_cards(img)
+        if not cards:
             # A glow colour the bot does not know yet: never a restart loop (the map stays the same)
             self._fail("No playable node on the Portal del Caos map", img, ChaosUnavailable)
-        cards = []
-        for node in nodes:
-            self.device.tap(*node)
-            img, texts = self._capture_change(lambda t: parse_chaos_card(t) is not None)
-            card = parse_chaos_card(texts)
-            if card is None:
-                self._fail("A Portal del Caos node did not open its card", img)
-            if card.start:
-                cards.append((card, node))
-            if len(nodes) > 1:  # read every card of a fork first
-                self._close_chaos_card(img)
-        if not cards:
-            self._fail("No Portal del Caos node can be started", img)
         card, node = min(cards, key=lambda c: c[0].intensity)
         if len(nodes) > 1:
             self.device.tap(*node)
@@ -184,11 +175,29 @@ class Navigator:
         self._press_start(card.start, Mode.NORMAL)
         return True
 
+    def _chaos_cards(self, img) -> tuple[list, list]:
+        """The glowing nodes, and the (card, node) of those that can be started. A single node's card stays open."""
+        nodes, cards = self._settled_nodes(img), []
+        for node in nodes:
+            self.device.tap(*node)
+            img, texts = self._capture_change(lambda t: parse_chaos_card(t) is not None)
+            card = parse_chaos_card(texts)
+            if card is None:  # not a node after all (two lit paths meeting look like one): try the others
+                log.info("Portal del Caos: nothing to play at %s", node)
+                if close := close_button(img):
+                    self.device.tap(*close)
+                continue
+            if card.start:
+                cards.append((card, node))
+            if len(nodes) > 1 or not card.start:  # read every card of a fork first
+                self._close_chaos_card(img)
+        return nodes, cards
+
     def _settled_nodes(self, img) -> list[tuple[int, int]]:
         """The glowing nodes once two frames in a row agree: back from a node, the map zooms in for a moment
         (seen 2026-12-14: a node tapped mid-zoom was the avatar by then)."""
         nodes = chaos_nodes(img)
-        deadline = time.monotonic() + config.CHANGE_TIMEOUT
+        deadline = time.monotonic() + config.CHAOS_NODES_TIMEOUT
         while time.monotonic() < deadline:
             img, texts = self._capture()
             again = chaos_nodes(img) if chaos_map(texts) else []
@@ -291,11 +300,11 @@ class Navigator:
                 continue
             offers = parse_energy_popup(img, texts)
             if offers is None:
-                close = popup_close(texts)
-                if close:  # a lobby promo popped up late, over or instead of the energy popup
+                close, close_x = popup_close(texts), close_button(img)
+                if close or close_x:  # a lobby popup came late, over or instead of the energy popup
                     log.info("Closing popup")
-                    self._tap_text(close)
-                    if reopened < MAX_ENERGY_REOPENS and parse_lobby(self._capture()[1]):
+                    self.device.tap(*(close.center if close else close_x))
+                    if reopened < MAX_ENERGY_REOPENS and open_lobby(*self._capture()):
                         self.device.tap(*config.ENERGY_ICON)
                         reopened += 1
                 else:  # an ad or a reward screen in between: let it finish
@@ -347,7 +356,11 @@ class Navigator:
                 self._tap_text(resume)
                 self.resume_level()
                 continue
-            lobby = parse_lobby(texts)
+            if resync := find(texts, labels.RESYNC, exact=True):  # "Servidor desconectado"
+                log.info("The game lost its server, resyncing")
+                self._tap_text(resync)
+                continue
+            lobby = open_lobby(img, texts)
             if lobby:
                 return lobby
             # Never tap blindly: popups can hold purchase buttons.
@@ -365,7 +378,11 @@ class Navigator:
             elif end:  # a level or mode fight ended and nothing took its result (a part that failed in it)
                 log.info("Leaving a result screen")
                 self.device.tap(*end)
-            elif self.resume_level and self._on_board(img, texts):  # a level is still running (go_to_lobby can't leave it)
+            elif more := find(texts, labels.TAP_TO_CONTINUE):  # news carousel, rewards of an opened bag ("Bolsa de adepto")
+                log.info("Tapping to continue")
+                self._tap_text(more)
+            elif self.resume_level and self._on_board(img, texts) and self._on_board(*self._capture()):
+                # A level is still running (go_to_lobby can't leave it). Twice: a screen sliding in can look like one.
                 log.info("A level is on screen: playing it out")
                 self.resume_level()
             elif is_star_list(texts):

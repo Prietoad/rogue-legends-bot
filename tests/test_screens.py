@@ -9,7 +9,7 @@ import pytest
 from roguebot.screens import (LevelScreen, Mode, classify_level_screen, close_button, footer_visible, game_speed, is_loading, is_star_list, parse_elite_dialog,
                               parse_energy, parse_energy_popup, parse_lobby, parse_star_list, popup_close)
 from roguebot import labels
-from roguebot.vision import Text, normalize, parse_level_number
+from roguebot.vision import Text, find, normalize, parse_level_number
 from conftest import fixture_image
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -581,3 +581,41 @@ def test_a_level_left_at_the_fortune_teller_is_played_out(ocr):
     img, texts = load(ocr, "level_fortune_teller_no_orbs.png")
     assert Navigator._on_board(img, texts)
     assert classify_level_screen(img, texts).kind in IN_LEVEL
+
+
+@pytest.mark.parametrize("name", ["lobby_covered_news.png", "lobby_covered_season_end.png", "lobby_covered_daily_login.png",
+                                  "lobby_covered_rate_us.png", "lobby_guild_list.png", "lobby_covered_news_continue.png",
+                                  "lobby_covered_promo_prices.png"])
+def test_a_covered_lobby_is_not_the_lobby_nor_a_level(ocr, name):
+    """2026-12-17..22: its dimmed labels were read as the lobby and every tap landed on the popup; the promo
+    with prices was even played as a level event."""
+    from roguebot.screens import LevelScreen, classify_level_screen, lobby_behind, open_lobby
+    labels.set_language("es")
+    img = fixture_image(FIXTURES / name)
+    texts = ocr.read(img)
+    assert open_lobby(img, texts) is None
+    assert lobby_behind(texts) and classify_level_screen(img, texts).kind is LevelScreen.UNKNOWN
+
+
+@pytest.mark.parametrize("name", ["lobby_normal.png", "lobby_elite.png", "lobby_heliora_normal.png", "lobby_vip_icon.png",
+                                  "en_lobby_normal.png", "en_lobby_elite.png"])
+def test_an_open_lobby(ocr, name):
+    from roguebot.screens import open_lobby
+    labels.set_language("en" if name.startswith("en_") else "es")
+    img = fixture_image(FIXTURES / name)
+    assert open_lobby(img, ocr.read(img)) is not None
+
+
+def test_star_list_is_never_a_level(ocr):
+    """2026-12-17..18: after a level the star list was handed to the player, which got stuck on it."""
+    from roguebot.screens import LevelScreen, classify_level_screen, is_star_list
+    labels.set_language("es")
+    img = fixture_image(FIXTURES / "star_list_elite_end.png")
+    texts = ocr.read(img)
+    assert is_star_list(texts) and classify_level_screen(img, texts).kind is LevelScreen.UNKNOWN
+
+
+def test_server_disconnected_and_tower_bag(ocr):
+    labels.set_language("es")
+    assert find(ocr.read(fixture_image(FIXTURES / "server_disconnected.png")), labels.RESYNC, exact=True) is not None
+    assert find(ocr.read(fixture_image(FIXTURES / "tower_bag_rewards.png")), labels.TAP_TO_CONTINUE) is not None

@@ -221,6 +221,38 @@ class NavigationTest {
     }
 
     @Test
+    fun energyClaimClosesAPopupWithAnXThatCoversIt() {
+        L.setLanguage("es")  // seen 2026-12-22: "¿Te estás divirtiendo?" (only a ✕) over the energy popup
+        val lobby = ES_LOBBY + t("3/32", 820, 70, 890, 100)
+        val rateUs = Canvas().paste(template("close_x.png"), 1200, 700).frame to listOf(t("¿Te estás divirtiendo?", 400, 850, 1040, 900))
+        val popup = listOf(t("Comprar", 660, 745, 780, 785), t("Intentos Restantes Hoy:", 330, 1255, 650, 1290), t("0", 480, 1295, 500, 1330))
+        val device = FakeDevice()
+        assertEquals(3, nav(device, Script(listOf(Script.BLANK to lobby, rateUs, Script.BLANK to lobby, Script.BLANK to popup,
+            Script.BLANK to lobby))).claimFreeEnergy())
+        assertEquals(4, device.taps.size)
+        assertTrue(kotlin.math.abs(device.taps[1].x - 1200) <= 6 && kotlin.math.abs(device.taps[1].y - 700) <= 6)
+        assertEquals(listOf(Config.ENERGY_ICON, Config.ENERGY_POPUP_CLOSE), device.taps.drop(2))
+    }
+
+    @Test
+    fun aLostServerIsResyncedInTheLobbyAndInALevel() {
+        L.setLanguage("es")
+        val lost = listOf(t("Servidor desconectado", 450, 1000, 990, 1050), t("Resincronizar", 560, 1480, 880, 1540))
+        val device = FakeDevice()
+        nav(device, Script.texts(lost, ES_LOBBY)).goToLobby()
+        assertEquals(listOf(P(720, 1510)), device.taps)
+
+        val resume = listOf(t("¿Continuar la aventura?", 440, 1000, 1000, 1060), t("Abandonar", 330, 1480, 600, 1540),
+            t("Confirmar", 840, 1480, 1100, 1540))
+        val frames = ArrayDeque(listOf(lost, resume, emptyList()))
+        val ocr = object : Ocr { override fun read(img: Frame, region: Region?) = frames.removeFirst() }
+        val inLevel = FakeDevice()
+        assertEquals(LevelScreen.VICTORY, Player(inLevel, ocr, clock = clock, classify = { _, texts ->
+            if (texts.isEmpty()) LevelState(LevelScreen.VICTORY, P(720, 2300)) else LevelState(LevelScreen.UNKNOWN) }).playLevel())
+        assertEquals(listOf(P(720, 1510), P(970, 1510), P(720, 2300)), inLevel.taps)  // never "Abandonar"
+    }
+
+    @Test
     fun energyVideosAreWatchedOnlyWithAds() {
         L.setLanguage("es")
         val lobby = ES_LOBBY + t("20/32", 820, 70, 890, 100)
@@ -283,12 +315,14 @@ class NavigationTest {
         val started = ArrayList<Int>()
         val n = object : Navigator(FakeDevice(), FakeOcr(), clock = clock) {
             override fun capture() = Script.BLANK to (ES_LOBBY + t("13. Bosque Embrujado II", 480, 560, 960, 600))
+            override fun openLobby(img: Frame, texts: List<Text>) = Screens.parseLobby(texts)  // blank frames
             override fun startStarChallenge(mode: Mode, level: Int) { started.add(level) }
         }
         assertEquals(12, n.startLastBeaten(Mode.NORMAL))
         assertEquals(listOf(12), started)
         val first = object : Navigator(FakeDevice(), FakeOcr(), clock = clock) {
             override fun capture() = Script.BLANK to (ES_LOBBY + t("1. Bosque", 480, 560, 960, 600))
+            override fun openLobby(img: Frame, texts: List<Text>) = Screens.parseLobby(texts)  // blank frames
         }
         assertThrows(LevelUnavailable::class.java) { first.startLastBeaten(Mode.NORMAL) }
     }

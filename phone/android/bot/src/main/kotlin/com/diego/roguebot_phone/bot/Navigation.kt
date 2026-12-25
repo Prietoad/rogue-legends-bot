@@ -163,11 +163,11 @@ open class Navigator(
             }
             val offers = Screens.parseEnergyPopup(c.first, texts)
             if (offers == null) {
-                val close = Screens.popupClose(texts)
-                if (close != null) {
+                val close = Screens.popupClose(texts)?.center ?: Screens.closeButton(c.first)
+                if (close != null) {  // a lobby popup came late, over or instead of the energy popup
                     Log.info("Closing popup")
-                    tapText(close)
-                    if (reopened < MAX_ENERGY_REOPENS && Screens.parseLobby(capture().second) != null) {
+                    device.tap(close)
+                    if (reopened < MAX_ENERGY_REOPENS && capture().let { (i, t) -> openLobby(i, t) } != null) {
                         device.tap(Config.ENERGY_ICON)
                         reopened++
                     }
@@ -208,6 +208,9 @@ open class Navigator(
 
     // --- steps ---
 
+    /** The lobby with nothing over it (open for tests: their frames are blank). */
+    open fun openLobby(img: Frame, texts: List<Text>): Lobby? = Screens.openLobby(img, texts)
+
     open fun goToLobby(): Lobby {
         var handTaps = 0
         var unknown = 0  // frames in a row on a popup over the lobby that nothing below recognized
@@ -232,19 +235,27 @@ open class Navigator(
                 play()
                 return@repeat
             }
-            Screens.parseLobby(texts)?.let { return it }
+            val resync = find(texts, L.RESYNC, exact = true)  // "Servidor desconectado"
+            if (resync != null) {
+                Log.info("The game lost its server, resyncing")
+                tapText(resync)
+                return@repeat
+            }
+            openLobby(c.first, texts)?.let { return it }
             val closeText = Screens.popupClose(texts) ?: find(texts, L.TAP_TO_CLAIM)  // or a reward banner (the tower chest's)
             val closeX by lazy { Screens.closeButton(c.first) }  // template matching: only when needed
             val back by lazy { ModeScreens.backArrow(c.first) }
             val end by lazy { endButton(c.first, texts) }
+            val more = find(texts, L.TAP_TO_CONTINUE)  // news carousel, rewards of an opened bag ("Bolsa de adepto")
             when {
                 Screens.isLoading(texts) -> clock.sleep(Config.UI_SETTLE)
                 closeText != null -> { Log.info("Closing popup"); tapText(closeText) }
                 closeX != null -> { Log.info("Closing popup (✕)"); device.tap(closeX!!) }
                 // A level or mode fight ended and nothing took its result (a part that failed in it).
                 end != null -> { Log.info("Leaving a result screen"); device.tap(end!!) }
-                // A level is still running (goToLobby can't leave it): play it out.
-                resumeLevel != null && onBoard(c.first, texts) -> { Log.info("A level is on screen: playing it out"); resumeLevel!!() }
+                more != null -> { Log.info("Tapping to continue"); tapText(more) }
+                // A level is still running (goToLobby can't leave it). Twice: a screen sliding in can look like one.
+                resumeLevel != null && onBoard(c.first, texts) && capture().let { (i, t) -> onBoard(i, t) } -> { Log.info("A level is on screen: playing it out"); resumeLevel!!() }
                 Screens.isStarList(texts) -> { Log.info("In star challenge list, going back"); device.tap(Config.LIST_BACK) }
                 back != null -> { Log.info("In a menu, going back"); device.tap(back!!) }
                 ModeScreens.towerCleared(texts) -> { Log.info("Tower cleared: opening the reward chest"); device.tap(Config.TOWER_CHEST) }
@@ -464,18 +475,12 @@ open class Navigator(
     fun startChaos(): Boolean {
         var (img, texts) = openChaos()
         val energy = Screens.chaosEnergy(texts)
-        val nodes = settledNodes(img)
-        if (nodes.isEmpty()) fail("No playable node on the Portal del Caos map", img, ::ChaosUnavailable)  // an unknown glow: no restart loop
-        val cards = ArrayList<Pair<Screens.ChaosCard, P>>()
-        for (node in nodes) {
-            device.tap(node)
-            val c = captureChange { Screens.parseChaosCard(it) != null }
-            img = c.first
-            val card = Screens.parseChaosCard(c.second) ?: fail("A Portal del Caos node did not open its card", img)
-            if (card.start != null) cards.add(card to node)
-            if (nodes.size > 1) closeChaosCard(img)  // read every card of a fork first
+        var (nodes, cards) = chaosCards(img)
+        if (cards.isEmpty()) {  // read once more: a tap the map ignored, a node still hidden
+            img = capture().first
+            chaosCards(img).let { nodes = it.first; cards = it.second }
         }
-        if (cards.isEmpty()) fail("No Portal del Caos node can be started", img)
+        if (cards.isEmpty()) fail("No playable node on the Portal del Caos map", img, ::ChaosUnavailable)  // an unknown glow: no restart loop
         val (card, node) = cards.minBy { it.first.intensity }
         if (nodes.size > 1) {
             device.tap(node)
@@ -492,10 +497,29 @@ open class Navigator(
         return true
     }
 
+    /** The glowing nodes, and the (card, node) of those that can be started. A single node's card stays open. */
+    private fun chaosCards(img0: Frame): Pair<List<P>, List<Pair<Screens.ChaosCard, P>>> {
+        val nodes = settledNodes(img0)
+        val cards = ArrayList<Pair<Screens.ChaosCard, P>>()
+        for (node in nodes) {
+            device.tap(node)
+            val (img, texts) = captureChange { Screens.parseChaosCard(it) != null }
+            val card = Screens.parseChaosCard(texts)
+            if (card == null) {  // not a node after all (two lit paths meeting look like one): try the others
+                Log.info("Portal del Caos: nothing to play at $node")
+                Screens.closeButton(img)?.let { device.tap(it) }
+                continue
+            }
+            if (card.start != null) cards.add(card to node)
+            if (nodes.size > 1 || card.start == null) closeChaosCard(img)  // read every card of a fork first
+        }
+        return nodes to cards
+    }
+
     /** The glowing nodes once two frames in a row agree: back from a node, the map zooms in for a moment. */
     internal open fun settledNodes(img0: Frame): List<P> {
         var nodes = Screens.chaosNodes(img0)
-        val deadline = clock.now() + Config.CHANGE_TIMEOUT
+        val deadline = clock.now() + Config.CHAOS_NODES_TIMEOUT
         while (clock.now() < deadline) {
             val (img, texts) = capture()
             val again = if (Screens.chaosMap(texts)) Screens.chaosNodes(img) else emptyList()

@@ -3,11 +3,11 @@ package com.diego.roguebot_phone.bot
 import kotlin.math.abs
 
 /**
- * Port of roguebot/routine.py: full routine (VIP cards, daily rewards, mail, the six modes, patrol,
+ * Port of roguebot/routine.py: full routine (VIP cards, daily rewards, mail, patrol, pet battles, the six modes,
  * guild raid, donation and voyages). A part that gets stuck is reported as failed and the next one runs.
  */
 object Parts {
-    val ALL = listOf("vip", "daily", "mail", "patrol", "arena", "dojo", "tower", "dive", "mines", "pets", "raid", "donate", "voyage")
+    val ALL = listOf("vip", "daily", "mail", "patrol", "petbattle", "arena", "dojo", "tower", "dive", "mines", "pets", "raid", "donate", "voyage")
     val MODES = listOf("arena", "dojo", "tower", "dive", "mines", "pets")
     const val DONE = "done"
     const val SKIPPED = "skipped"
@@ -18,16 +18,22 @@ const val MAX_BACK_STEPS = 8
 const val LOBBY_RETRIES = 3
 const val SCREEN_TIMEOUT = 20.0
 const val PART_RESTARTS = 2       // recoveries a part may cause before the routine marks it failed and moves on
+const val DEAD_LOBBY_PARTS = 2    // parts in a row whose first tap left the plain lobby on screen: it takes no input
 const val PRESS_RETAP_AFTER = 4.0  // seconds with a pressed button still in place before tapping it again
 const val PRESS_RETAPS = 2
 
 /** A part failed and the lobby can't be reached: the run recovers and resumes the routine at the next part. */
 class StuckError(msg: String) : NavigationError(msg)
 
+/** A part's screen never opened: the plain lobby is still there. One part: its button may not be unlocked.
+ *  Several in a row: the lobby takes no input any more (seen 2026-12-19: 10 parts lost until a restart). */
+class LobbyStill(msg: String) : NavigationError(msg)
+
 /** Survives a recovery (Runner's state): finished parts, and how often each part was started. */
 class RoutineProgress {
     val parts = ArrayList<Pair<String, String>>()
     val tries = HashMap<String, Int>()
+    var deadLobby = false  // the one recovery for a lobby that takes no input was used
 }
 
 open class Routine(
@@ -46,12 +52,13 @@ open class Routine(
      * that keeps breaking the run (more than PART_RESTARTS times) is marked failed and skipped. */
     fun runParts(progress: RoutineProgress = RoutineProgress()): List<Pair<String, String>> {
         val steps = mapOf<String, () -> String>(
-            "arena" to ::arena, "dojo" to ::dojo, "dive" to ::dive, "daily" to ::daily, "mail" to ::mail, "tower" to ::tower,
+            "arena" to ::arena, "petbattle" to ::petbattle, "dojo" to ::dojo, "dive" to ::dive, "daily" to ::daily, "mail" to ::mail, "tower" to ::tower,
             "mines" to { dungeon(L.MINES) }, "pets" to { dungeon(L.PETS) }, "raid" to ::raid, "vip" to ::vip,
             "patrol" to ::patrol, "donate" to ::donate, "voyage" to ::voyage,
         )
         val results = progress.parts
         val finished = results.map { it.first }.toSet()
+        var still = 0  // parts in a row that never left the lobby
         for ((i, part) in Parts.ALL.withIndex()) {
             val following = Parts.ALL.getOrNull(i + 1)
             if (part in finished) continue
@@ -64,11 +71,20 @@ open class Routine(
             }
             Log.info("Routine: $part" + if (tries > 1) " (again after a recovery, try $tries)" else "")
             val status = try {
-                steps.getValue(part)()
+                steps.getValue(part)().also { if (it != Parts.SKIPPED) still = 0 }
             } catch (e: NavigationError) {
-                Log.error("Routine: $part failed: ${e.message}"); Parts.FAILED
+                Log.error("Routine: $part failed: ${e.message}")
+                still = if (e is LobbyStill) still + 1 else 0
+                if (still >= DEAD_LOBBY_PARTS && !progress.deadLobby) {  // one recovery per routine
+                    progress.deadLobby = true
+                    while (results.isNotEmpty() && results.last().second != Parts.DONE)  // played again afterwards
+                        progress.tries.remove(results.removeAt(results.size - 1).first)
+                    progress.tries.remove(part)
+                    throw StuckError("The lobby does not react to taps: ${e.message}")
+                }
+                Parts.FAILED
             } catch (e: PlayError) {
-                Log.error("Routine: $part failed: ${e.message}"); Parts.FAILED
+                Log.error("Routine: $part failed: ${e.message}"); still = 0; Parts.FAILED
             }
             results.add(part to status)
             if (!(part in Parts.MODES && following in Parts.MODES && backToModes())) {
@@ -98,24 +114,77 @@ open class Routine(
                 return Parts.DONE
             }
             press(screen.challenge) { ModeScreens.parseArenaOpponents(it) != null }
-            var panel = waitFor("arena opponent list") { img, texts -> claimOr(texts) { ModeScreens.parseArenaOpponents(it, img, ocr) } }
-            var choice = ModeScreens.pickOpponent(panel.ownPower, panel.opponents)
-            if (choice == null && panel.freeRefresh != null) {
-                Log.info("Arena: every opponent is stronger, using the free refresh")
-                tap(panel.freeRefresh!!)
-                clock.sleep(Config.UI_SETTLE)
-                panel = waitFor("arena opponent list") { img, texts -> claimOr(texts) { ModeScreens.parseArenaOpponents(it, img, ocr) } }
-                choice = ModeScreens.pickOpponent(panel.ownPower, panel.opponents)
-            }
-            if (choice == null) {
-                if (panel.opponents.isEmpty()) fail("No arena opponents recognized")
-                choice = panel.opponents.minBy { it.power }
-            }
-            Log.info("Arena: power ${panel.ownPower} vs ${choice.power} of ${panel.opponents.map { it.power }} (${screen.tickets} tickets)")
-            tap(choice.challenge!!)
-            fight()
+            fightOpponent("Arena", screen.tickets) { img, t -> ModeScreens.parseArenaOpponents(t, img, ocr) }
         }
         fail("Arena did not run out of tickets")
+    }
+
+    /** Pet Battles (lobby, right column): "Mi equipo" → "Optimización Auto" (the game's best team), then like
+     *  the arena while there are tickets: the highest opponent in the list not stronger than our team. */
+    open fun petbattle(): String {
+        val icon = petBattlesIcon()
+        if (icon == null) {
+            Log.info("No Pet Battles in the lobby, skipping")
+            return Parts.SKIPPED
+        }
+        tap(icon)
+        fun read() = waitFor("pet battles screen") { img, texts -> claimOr(texts) { ModeScreens.parsePetBattles(img, it, ocr) } }
+        val main = read()
+        if (main.tickets < 1) {
+            Log.info("Pet Battles: no tickets left")
+            return Parts.DONE
+        }
+        press(main.team) { find(it, L.PET_AUTO) != null }
+        tap(waitFor("pet team screen") { _, t -> find(t, L.PET_AUTO) })
+        Log.info("Pet Battles: team auto-optimized")
+        val img = capture().first
+        device.tap(ModeScreens.backArrow(img) ?: fail("The pet team screen has no back arrow", img))  // kept without any confirmation
+        repeat(Config.MAX_MODE_ACTIONS) {
+            val screen = read()
+            if (screen.tickets < 1) {
+                Log.info("Pet Battles: no tickets left")
+                return Parts.DONE
+            }
+            press(screen.challenge) { find(it, L.PET_PANEL) != null }
+            fightOpponent("Pet Battles", screen.tickets, Config.PET_LIST_SCROLL) { i, t -> ModeScreens.parsePetOpponents(t, i, ocr) }
+        }
+        fail("Pet Battles did not run out of tickets")
+    }
+
+    /** Its lobby icon; that column scrolls when there are many events: look at its lower half too. */
+    private fun petBattlesIcon(): Text? = ModeScreens.petBattlesIcon(lobbyTexts()) ?: run {
+        device.swipe(Config.LOBBY_RIGHT_SCROLL.first, Config.LOBBY_RIGHT_SCROLL.second, duration = Config.SCROLL_DURATION)
+        ModeScreens.petBattlesIcon(lobbyTexts())
+    }
+
+    /** Opponent list (arena, pet battles): fight the highest one not stronger than us. None: the rows below
+     *  (`scroll`, when the list does not fit), then the free refresh, then the weakest. */
+    private fun fightOpponent(mode: String, tickets: Int, scroll: Pair<P, P>? = null,
+                              parse: (Frame, List<Text>) -> ModeScreens.ArenaOpponents?) {
+        fun read() = waitFor("$mode opponent list") { img, texts -> claimOr(texts) { parse(img, it) } }
+        var panel = read()
+        var choice = ModeScreens.pickOpponent(panel.ownPower, panel.opponents)
+        for (refresh in listOf(false, true)) {
+            if (choice == null && refresh && panel.freeRefresh != null) {
+                Log.info("$mode: every opponent is stronger, using the free refresh")
+                tap(panel.freeRefresh!!)
+                clock.sleep(Config.UI_SETTLE)
+                panel = read()
+                choice = ModeScreens.pickOpponent(panel.ownPower, panel.opponents)
+            }
+            if (choice == null && scroll != null) {
+                device.swipe(scroll.first, scroll.second, duration = Config.SCROLL_DURATION)
+                panel = read()
+                choice = ModeScreens.pickOpponent(panel.ownPower, panel.opponents)
+            }
+        }
+        if (choice == null) {
+            if (panel.opponents.isEmpty()) fail("No $mode opponents recognized")
+            choice = panel.opponents.minBy { it.power }
+        }
+        Log.info("$mode: power ${panel.ownPower} vs ${choice.power} of ${panel.opponents.map { it.power }} ($tickets tickets)")
+        tap(choice.challenge!!)
+        fight()
     }
 
     /** Climb until the first defeat or no tickets. After a win, "Próximo piso" starts the next floor right
@@ -246,8 +315,8 @@ open class Routine(
             Log.info("Not in a guild, skipping the raid")
             return Parts.SKIPPED
         }
-        device.tap(Config.GUILD_BUTTON)
-        tap(waitFor("guild map") { _, t -> find(t, L.RAID_BOSS) })
+        val map = openGuild { find(it, L.RAID_BOSS) != null } ?: return Parts.SKIPPED
+        tap(find(map, L.RAID_BOSS)!!)
         repeat(Config.MAX_MODE_ACTIONS) {
             val screen = waitFor("raid screen") { _, t -> ModeScreens.parseRaid(t) }
             if (screen.attempts < 1) {
@@ -278,7 +347,7 @@ open class Routine(
         } else {
             Log.info("Patrol: not claiming yet (counter ${elapsed / 3600}:${"%02d".format(elapsed % 3600 / 60)})")
         }
-        tap(popup.quick)
+        press(popup.quick) { find(it, L.QUICK_PATROL_TEXT) != null }
         repeat(Config.MAX_MODE_ACTIONS) {
             val (quick, energy) = waitFor("quick patrol popup") { img, t ->
                 claimOr(t) { tt -> ModeScreens.parseQuickPatrol(img, tt)?.let { it to (Screens.parseEnergy(tt) ?: 0) } }
@@ -309,8 +378,8 @@ open class Routine(
             Log.info("Not in a guild, skipping the donation")
             return Parts.SKIPPED
         }
-        device.tap(Config.GUILD_BUTTON)
-        tap(waitFor("guild map") { _, t -> ModeScreens.guildHall(t) })
+        val map = openGuild { ModeScreens.guildHall(it) != null } ?: return Parts.SKIPPED
+        tap(ModeScreens.guildHall(map)!!)
         tap(waitFor("guild hall") { _, t -> ModeScreens.guildHallDonate(t) })
         waitFor("donation popup") { _, t -> find(t, L.DONATION_TITLE) }
         repeat(Config.DONATE_FREE_MAX) {
@@ -327,8 +396,8 @@ open class Routine(
         return Parts.DONE
     }
 
-    /** Guild harbour ("Viajes"): collect the ships that are back, then plunder rival ships while attempts
-     *  are left. Skipped outside a guild or without the harbour on the guild map. */
+    /** Guild harbour ("Viajes"): collect the ships that are back, send ours from the free docks (3 voyages a
+     *  day) with the strongest allied guard, then plunder rival ships while attempts are left. Skipped outside a guild or without the harbour on the guild map. */
     open fun voyage(): String {
         var texts = lobbyTexts()
         if (!ModeScreens.inGuild(texts)) {
@@ -336,8 +405,7 @@ open class Routine(
             return Parts.SKIPPED
         }
         val own = ModeScreens.parseOwnPower(texts) ?: ModeScreens.parseOwnPower(ocr.read(capture().first, Config.LOBBY_POWER_REGION))
-        device.tap(Config.GUILD_BUTTON)
-        texts = waitFor("guild map") { _, t -> if (ModeScreens.guildHall(t) != null || find(t, L.RAID_BOSS) != null) t else null }
+        texts = openGuild { ModeScreens.guildHall(it) != null || find(it, L.RAID_BOSS) != null } ?: return Parts.SKIPPED
         val harbour = ModeScreens.voyagesLabel(texts)
         if (harbour == null) {
             Log.info("No voyages on the guild map, skipping")
@@ -347,9 +415,15 @@ open class Routine(
         var screen: ModeScreens.VoyageScreen
         var actions = 0
         while (true) {
-            screen = waitFor("voyages screen") { _, t -> claimOr(t, ModeScreens::parseVoyages) }
-            val collect = screen.collect ?: break
-            if (++actions > Config.MAX_MODE_ACTIONS) fail("Voyages did not stop showing ships to collect")
+            screen = waitFor("voyages screen") { _, t -> harbour(t, ModeScreens::parseVoyages) }
+            if (++actions > Config.MAX_MODE_ACTIONS) break
+            val collect = screen.collect
+            if (collect == null) {
+                val docks = if ((screen.voyagesLeft ?: 0) > 0) ModeScreens.freeDocks(capture().first) else emptyList()
+                if (docks.isEmpty()) break
+                sendShip(docks[0])
+                continue
+            }
             Log.info("Voyages: collecting a ship that is back")
             tap(collect)
             waitChange { find(it, L.VOYAGE_COLLECT, exact = true) == null }  // never tap it twice
@@ -364,12 +438,46 @@ open class Routine(
         return plunder(own)
     }
 
+    /** A harbour tab, taking the guard's pay and reward popups that cover it. */
+    private fun <T> harbour(texts: List<Text>, parse: (List<Text>) -> T?): T? {
+        val pay = ModeScreens.guardPay(texts) ?: return claimOr(texts, parse)
+        Log.info("Voyages: collecting the pay for guarding a ship")
+        tap(pay)
+        return null
+    }
+
+    /** A free dock's dialog: the strongest allied guard on the list (without one, the second plunder of the
+     *  ship is free for a rival), then "Zarpar". Never "Nueva tirada": it costs gems. */
+    private fun sendShip(dock: P) {
+        device.tap(dock)
+        var dialog = waitFor("voyage dialog") { _, t -> ModeScreens.parseSend(t) }
+        var guard: Long? = null
+        val choose = dialog.choose
+        if (choose != null) {
+            press(choose) { ModeScreens.parseGuards(it) != null }
+            val best = waitFor("allied guard list") { _, t -> ModeScreens.parseGuards(t) }.firstOrNull()
+            if (best != null) {
+                guard = best.power
+                tap(best.challenge!!)
+                waitChange { ModeScreens.parseGuards(it) == null }
+            }
+            val (img, texts) = capture()
+            if (ModeScreens.parseGuards(texts) != null) {  // nobody free to guard it: sail without one
+                guard = null
+                Screens.closeButton(img)?.let { device.tap(it) }
+            }
+            dialog = waitFor("voyage dialog") { _, t -> ModeScreens.parseSend(t) }
+        }
+        Log.info("Voyages: sending a ship (guard's power $guard)")
+        press(dialog.sail) { ModeScreens.parseVoyages(it) != null }
+    }
+
     /** Rival ships: while attempts are left, the best tier whose defender is weaker than us. No ship like
      *  that: the free refresh once, then stop. */
     private fun plunder(own: Long): String {
         var refreshed = false
         repeat(Config.MAX_MODE_ACTIONS) {
-            val screen = waitFor("plunder screen") { _, t -> claimOr(t) { x -> ModeScreens.parsePlunder(x) } }
+            val screen = waitFor("plunder screen") { _, t -> harbour(t) { x -> ModeScreens.parsePlunder(x) } }
             if (screen.attempts == null || screen.attempts == 0) {
                 Log.info("Plunder: no attempts left")
                 return Parts.DONE
@@ -476,6 +584,16 @@ open class Routine(
         return true
     }
 
+    /** Lobby → guild map; its texts once `onMap` finds what the part needs. null without a guild: the lobby's
+     *  button then opens the list of guilds to join (seen 2026-12-17), where nothing is tapped. */
+    private fun openGuild(onMap: (List<Text>) -> Boolean): List<Text>? {
+        device.tap(Config.GUILD_BUTTON)
+        val texts = waitFor("guild map") { _, t -> claimOr(t) { x -> if (find(x, L.GUILD_LIST) != null || onMap(x)) x else null } }
+        if (find(texts, L.GUILD_LIST) == null) return texts
+        Log.info("Not in a guild (the list of guilds opened), skipping")
+        return null
+    }
+
     private fun openMenu(label: Label): Boolean {
         lobbyTexts()
         device.tap(Config.MENU_BUTTON)
@@ -510,7 +628,7 @@ open class Routine(
         repeat(MAX_BACK_STEPS) {
             val (img, texts) = capture()
             if (ModeScreens.isModesList(texts)) return true
-            val closeText = Screens.popupClose(texts) ?: find(texts, L.TAP_TO_CLAIM)  // or a reward banner (the tower chest's)
+            val closeText = Screens.popupClose(texts) ?: find(texts, L.TAP_TO_CLAIM) ?: find(texts, L.TAP_TO_CONTINUE)  // or a reward banner, an opened bag
             when {
                 closeText != null -> tap(closeText)
                 else -> {
@@ -597,9 +715,9 @@ open class Routine(
         return ModeScreens.parseTower(texts)
     }
 
-    /** Tap away reward popups and popups that close by text; otherwise parse the screen. */
+    /** Tap away reward popups, opened bags ("Toca para continuar") and popups that close by text; otherwise parse the screen. */
     private fun <T> claimOr(texts: List<Text>, parse: (List<Text>) -> T?): T? {
-        val away = find(texts, L.TAP_TO_CLAIM) ?: Screens.popupClose(texts)
+        val away = find(texts, L.TAP_TO_CLAIM) ?: Screens.popupClose(texts) ?: find(texts, L.TAP_TO_CONTINUE)
         if (away != null) {
             tap(away)
             return null
@@ -611,8 +729,9 @@ open class Routine(
         var texts: List<Text> = emptyList()
         repeat(LOBBY_RETRIES) {
             nav.goToLobby()
-            texts = capture().second
-            if (Screens.parseLobby(texts) != null) return texts
+            val c = capture()
+            texts = c.second
+            if (nav.openLobby(c.first, texts) != null) return texts
         }
         return texts
     }
@@ -624,14 +743,15 @@ open class Routine(
 
     private fun <T> waitFor(what: String, parse: (Frame, List<Text>) -> T?): T {
         val deadline = clock.now() + SCREEN_TIMEOUT
-        var img: Frame? = null
+        var last: Pair<Frame, List<Text>>? = null
         while (clock.now() < deadline) {
             val c = capture()
-            img = c.first
+            last = c
             parse(c.first, c.second)?.let { return it }
             clock.sleep(Config.POLL_INTERVAL)
         }
-        fail("Expected the $what", img)
+        if (last != null && nav.openLobby(last.first, last.second) != null) nav.fail("Expected the $what", last.first, ::LobbyStill)
+        fail("Expected the $what", last?.first)
     }
 
     private fun capture(): Pair<Frame, List<Text>> = nav.capture()

@@ -194,7 +194,7 @@ def make_runner(dry_run: bool, stop: threading.Event | None = None) -> Callable[
                 break
             log.info("Cycle %d finished (%d runs so far), waiting for energy", cycle, len(results))
             _wait_for_energy(nav, device, request.chaos)
-            state.update(routine_done=False, parts=[], part_tries={})
+            state.update(routine_done=False, parts=[], part_tries={}, dead_lobby=False)
         if not results and not request.full:
             raise NoEnergyError("Not enough energy to start a run, and no free energy to claim")
         return Report(results, repeat=True, parts=state["parts"])

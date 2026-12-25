@@ -206,32 +206,57 @@ class ArenaOpponents:
     free_refresh: Text | None
 
 
+@dataclass(frozen=True)
+class _PanelLayout:
+    """Where an opponent list shows our power, its rows and their powers."""
+    title: L.Label
+    own_y: tuple[int, int]
+    own_region: tuple[int, int, int, int]
+    rows_y: tuple[int, int]
+    power_x: tuple[int, int]
+    power_below: tuple[int, int]
+
+
+_ARENA_PANEL = _PanelLayout(L.ARENA_PANEL, config.ARENA_POWER_Y, config.ARENA_POWER_REGION, config.ARENA_ROWS_Y,
+                            config.ARENA_ROW_POWER_X, config.ARENA_ROW_POWER_BELOW)
+_PET_PANEL = _PanelLayout(L.PET_PANEL, config.PET_POWER_Y, config.PET_POWER_REGION, config.PET_ROWS_Y,
+                          config.PET_ROW_POWER_X, config.PET_ROW_POWER_BELOW)
+
+
 def parse_arena_opponents(texts: list[Text], img: np.ndarray | None = None, ocr: Ocr | None = None) -> ArenaOpponents | None:
-    """The opponent panel. With `img` and `ocr`, a power that full-frame OCR garbles ("3,3m" read as
+    return _parse_opponents(_ARENA_PANEL, texts, img, ocr)
+
+
+def parse_pet_opponents(texts: list[Text], img: np.ndarray | None = None, ocr: Ocr | None = None) -> ArenaOpponents | None:
+    """Pet Battles "Elige oponente": 5 rows, 4 whole on screen."""
+    return _parse_opponents(_PET_PANEL, texts, img, ocr)
+
+
+def _parse_opponents(at: _PanelLayout, texts: list[Text], img: np.ndarray | None, ocr: Ocr | None) -> ArenaOpponents | None:
+    """An opponent panel. With `img` and `ocr`, a power that full-frame OCR garbles ("3,3m" read as
     "'mε", seen live) is re-read from a crop, so no opponent is left out of the choice."""
     def crop_power(region: tuple[int, int, int, int]) -> int | None:
         if ocr is None:
             return None
         return next((p for t in ocr.read(img, region) if (p := parse_power(t.norm)) is not None), None)
 
-    if not find(texts, L.ARENA_PANEL):
+    if not find(texts, at.title):
         return None
-    own = next((p for t in texts if config.ARENA_POWER_Y[0] < t.center[1] < config.ARENA_POWER_Y[1]
-                and (p := parse_power(t.norm)) is not None and t.center[0] < config.ARENA_ROW_POWER_X[1]), None)
+    own = next((p for t in texts if at.own_y[0] < t.center[1] < at.own_y[1]
+                and (p := parse_power(t.norm)) is not None and t.center[0] < at.own_region[2]), None)
     if own is None:
-        own = crop_power(config.ARENA_POWER_REGION)
+        own = crop_power(at.own_region)
     if own is None:
         return None
     opponents = []
     for b in texts:
-        if not (matches(b, L.CHALLENGE, exact=True) and config.ARENA_ROWS_Y[0] < b.center[1] < config.ARENA_ROWS_Y[1]):
+        if not (matches(b, L.CHALLENGE, exact=True) and at.rows_y[0] < b.center[1] < at.rows_y[1]):
             continue
-        dy = config.ARENA_ROW_POWER_BELOW
-        power = next((p for t in texts if config.ARENA_ROW_POWER_X[0] < t.center[0] < config.ARENA_ROW_POWER_X[1]
+        dy = at.power_below
+        power = next((p for t in texts if at.power_x[0] < t.center[0] < at.power_x[1]
                       and dy[0] < t.center[1] - b.center[1] < dy[1] and (p := parse_power(t.norm)) is not None), None)
         if power is None:
-            power = crop_power((config.ARENA_ROW_POWER_X[0], b.center[1] + dy[0],
-                                config.ARENA_ROW_POWER_X[1], b.center[1] + dy[1]))
+            power = crop_power((at.power_x[0], b.center[1] + dy[0], at.power_x[1], b.center[1] + dy[1]))
         if power is not None:
             opponents.append(Opponent(power, b))
     opponents.sort(key=lambda o: o.challenge.center[1])  # list order, top first
@@ -242,6 +267,29 @@ def pick_opponent(own_power: int, opponents: list[Opponent]) -> Opponent | None:
     """The highest opponent in the list (it gives the most arena points) that is not stronger than us,
     or None if all are stronger. `opponents` is in list order, top first."""
     return next((o for o in opponents if o.power <= own_power), None)
+
+
+def pet_battles_icon(texts: list[Text]) -> Text | None:
+    """The lobby's "Batallas de Mascotas" icon, right column ("Fondo de Mascota Mítica" is on the left)."""
+    return next((t for t in texts if matches(t, L.PET_BATTLES_ICON)
+                 and t.center[0] > config.LOBBY_RIGHT_ICONS_MIN_X), None)
+
+
+@dataclass(frozen=True)
+class PetBattlesScreen:
+    challenge: Text
+    team: Text                   # "Mi equipo": the team screen with "Optimización Auto"
+    tickets: int
+
+
+def parse_pet_battles(img: np.ndarray, texts: list[Text], ocr: Ocr) -> PetBattlesScreen | None:
+    """Pet Battles main screen (not under its opponent list, where its texts show dimmed)."""
+    title = next((t for t in texts if matches(t, L.PET_BATTLES) and t.center[1] < config.TOP_BAR_MAX_Y), None)
+    button, team = _bottom_challenge(texts), find(texts, L.PET_TEAM)
+    if not (title and button and team) or find(texts, L.PET_PANEL):
+        return None
+    digits = [t for t in ocr.read(img, config.PET_TICKETS_REGION) if t.norm.isdigit()]
+    return PetBattlesScreen(button, team, int(digits[0].norm)) if digits else None
 
 
 @dataclass(frozen=True)
@@ -434,12 +482,53 @@ class VoyageScreen:
 
 
 def parse_voyages(texts: list[Text]) -> VoyageScreen | None:
-    """The harbour's "Viaje" tab: our docks, a ship back to collect, the voyages left today."""
+    """The harbour's "Viaje" tab: our docks, a ship back to collect, the voyages left today. None under a
+    dialog or popup (its texts can show through)."""
     left = find(texts, L.VOYAGES_LEFT)
-    if not left:
+    if not left or find(texts, L.VOYAGE_DURATION) or find(texts, L.VOYAGE_GUARDS) or find(texts, L.GUARD_PAY):
         return None
     count = _count(left)
     return VoyageScreen(count[0] if count else None, find(texts, L.VOYAGE_COLLECT, exact=True), plunder_tab(texts))
+
+
+def guard_pay(texts: list[Text]) -> Text | None:
+    """"Paga del Guardia Aliado" (we guarded a guildmate's ship): its "Recolectar". It opens over the harbour
+    and hides both tabs' texts (seen 2026-12-15: the plunder failed on it)."""
+    return find(texts, L.VOYAGE_COLLECT, exact=True) if find(texts, L.GUARD_PAY) else None
+
+
+def free_docks(img: np.ndarray) -> list[tuple[int, int]]:
+    """Our docks without a ship ("+"), left to right; never the paid third one, nor under a popup."""
+    return sorted(color_spots(img, config.VOYAGE_DOCKS_Y, config.VOYAGE_PLUS_HSV, config.VOYAGE_PLUS_CELLS,
+                              config.VOYAGE_PLUS_MIN, config.VOYAGE_PLUS_GAP))
+
+
+@dataclass(frozen=True)
+class SendDialog:
+    sail: Text               # "Zarpar"
+    choose: Text | None      # "Elegir" the allied guard; None once there is one ("Cambiar")
+
+
+def parse_send(texts: list[Text]) -> SendDialog | None:
+    """A free dock's dialog ("Barco Común"), not under the guard list."""
+    sail = find(texts, L.VOYAGE_SAIL, exact=True)
+    if not (sail and find(texts, L.VOYAGE_DURATION)) or find(texts, L.VOYAGE_GUARDS):
+        return None
+    return SendDialog(sail, find(texts, L.VOYAGE_CHOOSE, exact=True))
+
+
+def parse_guards(texts: list[Text]) -> list[Opponent] | None:
+    """The allied guard list's rows (power, "Elegir"), strongest first; None on another screen."""
+    if not find(texts, L.VOYAGE_GUARDS):
+        return None
+    dy, dx = config.VOYAGE_GUARD_POWER_BELOW, config.VOYAGE_GUARD_POWER_X
+    rows = []
+    for b in texts:
+        if matches(b, L.VOYAGE_CHOOSE, exact=True) and config.VOYAGE_GUARD_ROWS_Y[0] < b.center[1] < config.VOYAGE_GUARD_ROWS_Y[1]:
+            power = next((p for t in texts if dx[0] < t.center[0] < dx[1] and dy[0] < t.center[1] - b.center[1] < dy[1]
+                          and (p := parse_power(t.norm)) is not None), 0)
+            rows.append(Opponent(power, b))
+    return sorted(rows, key=lambda r: -r.power)
 
 
 def plunder_tab(texts: list[Text]) -> Text | None:
@@ -451,7 +540,7 @@ class Ship:
     name: str                # its panel header without the arrival time ("barco de biff"), for the log
     tier: int | None         # index in L.SHIP_TIERS (0 = best); None if not read
     power: int | None        # the defender's power
-    plundered: bool          # "Saqueado 2/2": no plunder left on it
+    plundered: bool          # "Saqueado 2/2" (or two dark swords): no plunder left on it
     button: Text | None      # the panel's "Saqueo" (it says "No quedan intentos" under it at 0 attempts)
 
     @property
@@ -481,7 +570,9 @@ def parse_plunder(texts: list[Text], img: np.ndarray | None = None, ocr: Ocr | N
     header = find(panel, L.PLUNDER_SHIP)
     ship = None
     if header:
-        name = re.sub(r"[^a-z0-9#]+$", "", _SHIP_ARRIVAL_RE.split(header.norm)[0])
+        below = next((t.norm for t in panel if config.PLUNDER_NAME_Y[0] < t.center[1] < config.PLUNDER_NAME_Y[1]
+                      and t.center[0] < config.SCREEN_SIZE[0] // 2), "") if not matches(header, L.SHIP_NAMED) else header.norm
+        name = re.sub(r"[^a-z0-9#]+$", "", _SHIP_ARRIVAL_RE.split(below)[0])
         tier = next((r for t in panel if (r := _ship_tier(t)) is not None), None)
         x0, y0, x1, y1 = config.PLUNDER_POWER_REGION
         power = next((p for t in panel if x0 < t.center[0] < x1 and y0 < t.center[1] < y1
@@ -489,8 +580,17 @@ def parse_plunder(texts: list[Text], img: np.ndarray | None = None, ocr: Ocr | N
         if power is None and ocr is not None:
             power = next((p for t in ocr.read(img, config.PLUNDER_POWER_REGION) if (p := parse_power(t.norm)) is not None), None)
         done = _count(find(panel, L.PLUNDERED))
-        ship = Ship(name, tier, power, done is not None and done[0] >= done[1], find(panel, L.PLUNDER, exact=True))
+        plundered = done[0] >= done[1] if done else img is not None and _no_plunder_left(img)
+        ship = Ship(name, tier, power, plundered, find(panel, L.PLUNDER, exact=True))
     return PlunderScreen(count[0] if count else None, ship, find(texts, L.FREE_REFRESH))
+
+
+def _no_plunder_left(img: np.ndarray) -> bool:
+    """Both sword icons of the panel dark: the ship was plundered twice (a red one = a plunder left)."""
+    def red(x0: int, y0: int, x1: int, y1: int) -> float:
+        roi = img[y0:y1, x0:x1].astype(int)
+        return float(((roi[..., 2] > 180) & (roi[..., 1] < 110) & (roi[..., 0] < 140)).mean())
+    return all(red(*box) < config.PLUNDER_SWORD_RED_MIN for box in config.PLUNDER_SWORDS)
 
 
 def ship_spots(img: np.ndarray) -> list[tuple[int, int]]:

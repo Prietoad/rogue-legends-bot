@@ -69,6 +69,16 @@
   "description": " te otorga 4 de Carga Cada",
   "auto": true
  },
+ "antidoto": {
+  "name": "Antidoto",
+  "lang": "es",
+  "rarity": "common",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "support",
+  "description": "El daño recibido de Efectos de Estado se reduce en",
+  "auto": false
+ },
  "armadefuego": {
   "name": "Arma de Fuego",
   "lang": "es",
@@ -137,6 +147,16 @@
   "nature": "physical",
   "role": "damage",
   "description": "Tasa de Contraataque",
+  "auto": true
+ },
+ "aumentodetasadegolpecriticolv": {
+  "name": "Aumento de Tasa de Golpe Critico Lv. 2",
+  "lang": "es",
+  "rarity": "common",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "damage",
+  "description": "Tasa de Golpe Critico +15%",
   "auto": true
  },
  "barrido": {
@@ -1997,6 +2017,16 @@
   "nature": "magic",
   "role": "damage",
   "description": "Cuando eres atacado mientras tienes un Escudo activo, realizas un contraataque con Carámbano.",
+  "auto": true
+ },
+ "pureza": {
+  "name": "Pureza",
+  "lang": "es",
+  "rarity": "legendary",
+  "damage_type": null,
+  "nature": "physical",
+  "role": "damage",
+  "description": "Cuando tu HP esté <40% por primera vez, elimina de ti todos los efectos de daño con el tiempo y de control de masas.",
   "auto": true
  },
  "pyromania": {

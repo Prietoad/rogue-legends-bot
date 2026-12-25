@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.16.0 (2026-12-25)
+- **New routine part: Pet Battles ("Batallas de Mascotas").** It runs after the patrol. The bot opens the stadium icon in the lobby's right column, optimizes the team with "Optimización Auto", then fights while there are tickets: the highest opponent in the list that is not stronger than your team. If all are stronger it scrolls the list, uses the free refresh, and only then fights the weakest. Accounts without the mode skip it. Tried live: 3 tickets played.
+- **Guild voyages:**
+  - The bot now **sends your ships** from the free docks, with the strongest allied guard on the list. It never taps "Nueva tirada" (50 gems) or the paid third dock.
+  - Today's game update changed the rival ship panel and the bot could no longer read it. It reads the new one, including which ships can still be plundered. Tried live: 2 ships sent, 2 plunders won.
+  - "Paga del Guardia Aliado" covered the harbour and made the part fail. The bot now collects it.
+  - An account without a guild opens "Lista de Gremios": raid, donation and voyages are now skipped instead of failing.
+- **Portal del Caos:**
+  - At the start of a depth, two lit paths meeting could pass for a third node, and the bot failed on it. It now ignores that spot, and any spot that opens no card.
+  - It waits longer for the map to settle, and reads it a second time before giving up on the portal.
+  - The gold glow is included, but has not been seen live yet.
+  - Tried live: 2 nodes of depth 3 played from start to finish without errors, both lost with a ~400m-power account (the first one to a boss with 19,6b HP).
+- **Cursed vendor contracts** (portal and Heliora): 11 of the 20 terms seen so far were unknown to the bot and counted as nothing, even "50% chance to trip" or "-5% max HP after every battle". All of them are now rated. The weights are estimates.
+- **Popups over the lobby** (daily login, news, "¿Te estás divirtiendo?", season end) no longer pass for the lobby. The bot tapped "through" them and whole routines failed with "Expected the guild map" or "Expected the modes list". They also no longer pass for a level, and neither does the star list.
+- The bag shown after a tower ("Bolsa de adepto") is tapped away. It used to end in MuMu restarts.
+- "Servidor desconectado" is resynced, in the lobby and in the middle of a level.
+- If the lobby stops reacting to taps, the bot restarts MuMu once and plays the lost routine parts again. Before, every remaining part failed.
+- A popup with only a ✕ over the energy window no longer stops the free energy claim.
+
 ## 1.15.1 (2026-12-15)
 - **Portal del Caos: the bot no longer gets stuck after the first nodes.** The node to play glows in the colour of its ring, and the bot only knew the blue glow of the first ones. On the purple "Caótico" node it found nothing to play and restarted MuMu three times. It now knows the blue, purple and red (boss) glows. If a glow it doesn't know shows up, it plays the current world instead, with no restarts.
 - After a node the map zooms in for a moment, and the bot once tapped a node mid-zoom. It now waits until the map stops moving.

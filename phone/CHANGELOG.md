@@ -1,5 +1,8 @@
 # Changelog (phone app)
 
+## 0.11.0 (2026-12-25)
+- Same changes as the desktop bot 1.16.0: the new Pet Battles part, guild voyages that send your ships and read the new rival ship panel, the Portal del Caos fixes, every cursed vendor term rated, and popups over the lobby no longer taken for the lobby. If the lobby stops reacting to taps, the app brings the game to the front and plays the lost parts again. Not tried on a phone yet.
+
 ## 0.10.1 (2026-12-15)
 - Same fixes as the desktop bot 1.15.1 for the Portal del Caos: purple and boss nodes recognized, waits for the map to stop zooming, boss card and fight recognized. Not tried on a phone yet.
 

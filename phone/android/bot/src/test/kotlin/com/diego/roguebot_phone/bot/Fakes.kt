@@ -52,6 +52,9 @@ class ScriptNav(device: Device, val script: Script, ocr: Ocr = FakeOcr(), clock:
 
     override fun capture() = script.next()
 
+    /** Text-only screens have a blank frame, so no footer to look at: their texts decide. */
+    override fun openLobby(img: Frame, texts: List<Text>) = if (img === Script.BLANK) Screens.parseLobby(texts) else super.openLobby(img, texts)
+
     override fun goToLobby(): Lobby {
         lobbyVisits++
         lobbyError?.let { throw it }

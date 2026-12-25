@@ -139,6 +139,13 @@ def parse_chaos_card(texts: list[Text]) -> ChaosCard | None:
     return ChaosCard(intensity, start, cost)
 
 
+def open_lobby(img: np.ndarray, texts: list[Text]) -> Lobby | None:
+    """The lobby, only when nothing covers it. OCR reads its dimmed labels through a dark popup (daily login,
+    "¿Te estás divirtiendo?", "Temporada terminada"), and every tap then lands on the popup: the footer's
+    colours tell (seen 2026-12-17..22: whole routines failed that way)."""
+    return parse_lobby(texts) if footer_visible(img) else None
+
+
 def is_star_list(texts: list[Text]) -> bool:
     return bool(find(texts, L.STAR_LIST_TITLE) and find(texts, L.LIST_REWARDS)
                 and not find(texts, L.PATROL))
@@ -533,7 +540,9 @@ def event_options(img: np.ndarray, texts: list[Text]) -> list[Text]:
 
 
 def classify_level_screen(img: np.ndarray, texts: list[Text]) -> LevelState:
-    if footer_visible(img):  # a main screen (lobby...), never a level: its texts can look like an event
+    # A main screen, a popup over the lobby or the star list: never a level, but their texts can look like an
+    # event (seen 2026-12-22: the bot tapped "options" inside a promo with prices).
+    if footer_visible(img) or lobby_behind(texts) or is_star_list(texts):
         return LevelState(LevelScreen.UNKNOWN)
     proceed = find(texts, L.CONTINUE, exact=True)
     double = find(texts, L.DOUBLE_REWARD)

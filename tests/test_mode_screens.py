@@ -566,3 +566,66 @@ def test_own_power_in_the_lobby(ocr, name, power):
     from roguebot.mode_screens import parse_own_power
     _, texts = load(ocr, name)
     assert parse_own_power(texts) == power
+
+
+def test_pet_battles_screens(ocr):
+    from roguebot.mode_screens import parse_pet_battles, parse_pet_opponents, pet_battles_icon
+    img, texts = load(ocr, "pet_battles.png")
+    screen = parse_pet_battles(img, texts, ocr)
+    assert screen.tickets == 3 and screen.team.text == "Mi equipo" and screen.challenge.center[1] > 2300
+    assert parse_pet_opponents(texts) is None and parse_arena(img, texts, ocr) is None
+    _, texts = load(ocr, "pet_battles_team.png")
+    assert find(texts, labels.PET_AUTO).center[1] > 2300
+    _, texts = load(ocr, "pet_battles_victory.png")
+    assert parse_fight_result(texts).victory
+    _, texts = load(ocr, "lobby_vip_icon.png")
+    assert pet_battles_icon(texts) is None  # before the update
+
+
+def test_pet_battles_opponents(ocr):
+    from roguebot.mode_screens import parse_pet_battles, parse_pet_opponents
+    img, texts = load(ocr, "pet_battles_opponents.png")
+    panel = parse_pet_opponents(texts, img, ocr)
+    assert panel.own_power == 266_300 and panel.free_refresh is not None
+    assert [o.power for o in panel.opponents] == [264_700, 268_400, 267_900, 268_400]  # the powers, not the rank scores
+    assert pick_opponent(panel.own_power, panel.opponents).challenge.center[1] < 700
+    assert parse_pet_battles(img, texts, ocr) is None and parse_arena_opponents(texts) is None
+
+
+@pytest.mark.parametrize("name, left, docks", [("voyage_docks_free.png", 3, 2), ("voyage_one_sailing.png", 2, 1),
+                                               ("voyage_none_left.png", 0, 0), ("voyage_collect.png", 0, 0)])
+def test_free_docks(ocr, name, left, docks):
+    from roguebot.mode_screens import free_docks, parse_voyages
+    img, texts = load(ocr, name)
+    assert parse_voyages(texts).voyages_left == left
+    spots = free_docks(img)
+    assert len(spots) == docks and all(x < 1000 for x, _ in spots)  # never the paid third dock
+
+
+def test_voyage_send_dialog_and_guards(ocr):
+    from roguebot.mode_screens import free_docks, guard_pay, parse_guards, parse_send, parse_voyages
+    img, texts = load(ocr, "voyage_send.png")
+    dialog = parse_send(texts)
+    assert dialog.sail.text == "Zarpar" and dialog.choose.text == "Elegir"
+    assert parse_voyages(texts) is None and free_docks(img) == []
+    assert parse_send(load(ocr, "voyage_send_guard.png")[1]).choose is None  # "Cambiar": there is a guard
+    _, texts = load(ocr, "voyage_guards.png")
+    assert [g.power for g in parse_guards(texts)] == [1_400_000_000, 1_300_000_000, 1_200_000_000, 1_100_000_000, 1_000_000_000]
+    assert parse_send(texts) is None
+    _, texts = load(ocr, "voyages_guard_pay.png")
+    assert guard_pay(texts).text == "Recolectar" and parse_voyages(texts) is None
+
+
+@pytest.mark.parametrize("name, ship", [("plunder_v2_epic.png", ("montiszen21", 2, 23_500_000)),
+                                        ("plunder_v2_common_one_left.png", ("spiro", 5, 527_600_000)),
+                                        ("plunder_v2_superior.png", ("kvcprr", 4, 36_000_000)),
+                                        ("plunder_v2_rare_strong.png", ("dandyr petrieth", 3, 1_000_000_000))])
+def test_plunder_panel_since_the_pet_battles_update(ocr, name, ship):
+    """The panel says "Dueño" instead of "Barco de ...", and two sword icons instead of "Saqueado 0/2"."""
+    img, texts = load(ocr, name)
+    from roguebot.mode_screens import parse_plunder
+    found = parse_plunder(texts, img, ocr).ship
+    assert (found.name, found.tier, found.power) == ship and not found.plundered and found.button.text == "Saqueo"
+    for x0, y0, x1, y1 in ((1215, 1585, 1290, 1660), (1295, 1585, 1370, 1660)):
+        img[y0:y1, x0:x1] = (50, 55, 70)  # both swords dark
+    assert parse_plunder(texts, img, ocr).ship.plundered

@@ -58,6 +58,10 @@ object Screens {
         return worlds
     }
 
+    /** The lobby, only when nothing covers it. OCR reads its dimmed labels through a dark popup (daily login,
+     *  season end), and every tap then lands on the popup: the footer's colours tell. */
+    fun openLobby(img: Frame, texts: List<Text>): Lobby? = if (footerVisible(img)) parseLobby(texts) else null
+
     // --- Portal del Caos ---
 
     /** The Portal del Caos node map ("Reino del Caos"), with no node card open. */
@@ -368,7 +372,8 @@ object Screens {
     }
 
     fun classifyLevelScreen(img: Frame, texts: List<Text>): LevelState {
-        if (footerVisible(img)) return LevelState(LevelScreen.UNKNOWN)
+        // A main screen, a popup over the lobby or the star list: never a level, but their texts can look like an event.
+        if (footerVisible(img) || lobbyBehind(texts) || isStarList(texts)) return LevelState(LevelScreen.UNKNOWN)
         val proceed = find(texts, L.CONTINUE, exact = true)
         val double = find(texts, L.DOUBLE_REWARD)
         if (proceed != null && double != null) return LevelState(LevelScreen.DOUBLE_REWARD, double.center)

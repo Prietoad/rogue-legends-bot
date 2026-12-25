@@ -42,6 +42,7 @@ class RoutineTest {
         val n = nav(Script.texts(MODES_TOP))
         val r = object : Routine(device, FakeOcr(), n, clock = clock) {
             override fun arena(): String = throw NavigationError("stuck")
+            override fun petbattle() = Parts.DONE
             override fun tower(): String = Parts.DONE.also { ran.add("ok") }
             override fun dungeon(label: Label) = Parts.DONE
             override fun raid() = Parts.SKIPPED
@@ -55,11 +56,11 @@ class RoutineTest {
             override fun dive() = Parts.DONE
         }
         val results = r.runParts()
-        assertEquals(listOf("vip" to "done", "daily" to "done", "mail" to "done", "patrol" to "done", "arena" to "failed",
+        assertEquals(listOf("vip" to "done", "daily" to "done", "mail" to "done", "patrol" to "done", "petbattle" to "done", "arena" to "failed",
             "dojo" to "done", "tower" to "done", "dive" to "done", "mines" to "done", "pets" to "done", "raid" to "skipped",
             "donate" to "done", "voyage" to "done"), results)
         assertEquals(listOf("ok"), ran)
-        assertEquals(8, n.lobbyVisits)  // stays in the modes tab between modes
+        assertEquals(9, n.lobbyVisits)  // stays in the modes tab between modes
     }
 
     private fun skillScreen(chosen: Int, needed: Int, rarities: List<String>): List<Text> =
@@ -251,7 +252,7 @@ class RoutineTest {
     @Test
     fun patrolClaimsThenUsesEveryQuickPatrol() {
         L.setLanguage("es")
-        val r = Routine(device, FakeOcr(), nav(Script(listOf(s(ES_LOBBY), s(PATROL), s(CLAIM_ES), s(PATROL), quick(1, 1), s(CLAIM_ES),
+        val r = Routine(device, FakeOcr(), nav(Script(listOf(s(ES_LOBBY), s(PATROL), s(CLAIM_ES), s(PATROL), quick(1, 1), quick(1, 1), s(CLAIM_ES),
             quick(0, 1), quick(0, 0))), ads = true), ads = true, clock = clock)
         assertEquals(Parts.DONE, r.patrol())
         assertEquals(Config.PATROL_CLAIM_AFTER.toDouble(), r.patrolWait!!, 0.0)
@@ -301,6 +302,7 @@ class RoutineTest {
         val n = nav(Script.texts()).apply { lobbyError = NavigationError("Could not reach the Aventura lobby") }
         val r = object : Routine(device, FakeOcr(), n, clock = clock) {
             override fun arena() = Parts.DONE
+            override fun petbattle() = Parts.DONE
             override fun tower() = Parts.DONE
             override fun dungeon(label: Label) = Parts.DONE
             override fun raid() = Parts.DONE
@@ -405,6 +407,7 @@ class RoutineTest {
         val calls = ArrayList<String>()
         private fun done(part: String) = Parts.DONE.also { calls.add(part) }
         override fun arena() = done("arena")
+        override fun petbattle() = done("petbattle")
         override fun tower() = done("tower")
         override fun dungeon(label: Label) = done(if (label == L.MINES) "mines" else "pets")
         override fun raid() = done("raid")
@@ -632,6 +635,110 @@ class RoutineTest {
         assertEquals(2, ModeScreens.pickShip(own, listOf(s(5, 10), s(3, 90), s(3, 50), s(1, 200))))  // best tier, weakest of it
         assertNull(ModeScreens.pickShip(own, listOf(s(1, 200), s(2, 50, done = true), s(null, 10), s(3, null))))
         assertEquals(262_900_000L, ModeScreens.parseOwnPower(listOf(t("262,9m", 221, 109, 396, 167))))
+    }
+
+    @Test
+    fun voyagesSendAShipWithTheStrongestGuardAndTakeTheGuardsPay() {
+        L.setLanguage("es")
+        fun left(n: Int) = listOf(t("Viajes restantes hoy: $n/3", 965, 203, 1398, 251), t("Saqueo", 898, 2470, 1091, 2534))
+        val send = listOf(t("Duración del viaje: 1h 40m", 480, 900, 1040, 950), t("Zarpar", 846, 1925, 1034, 1997),
+            t("Nueva tirada", 304, 1910, 566, 1952), t("50", 640, 1912, 690, 1952))
+        val guards = listOf(t("Guardias Aliadas", 480, 500, 960, 556), t("Elegir", 980, 780, 1120, 836), t("1,1b", 550, 860, 620, 900),
+            t("Elegir", 980, 1008, 1120, 1064), t("1,4b", 550, 1088, 620, 1128))
+        val pay = listOf(t("Paga del Guardia Aliado", 450, 790, 1000, 850), t("Recolectar", 600, 1480, 840, 1540))
+        val plus = Fixtures.image(java.io.File(Fixtures.ROOT, "tests/fixtures/voyage_one_sailing.png"))  // one free dock
+        val dock = ModeScreens.freeDocks(plus).single()
+        val screens = listOf(voyageLobby, guildMapHarbour, pay, left(1), left(1), send + t("Elegir", 980, 1390, 1120, 1446), guards,
+            send, send, send, left(0), plunder(0))
+        val r = object : Routine(device, FakeOcr(), nav(Script(screens.map { (if (it == left(1)) plus else Script.BLANK) to it })), clock = clock) {
+            val pressed = ArrayList<P>()
+            override fun press(button: Text, left: ((List<Text>) -> Boolean)?) { pressed.add(button.center) }
+        }
+        assertEquals(Parts.DONE, r.voyage())
+        assertEquals(listOf(Config.GUILD_BUTTON, P(597, 2185), P(720, 1510), dock, P(1050, 1036), P(994, 2502)), device.taps)
+        assertEquals(listOf(P(1050, 1418), P(940, 1961)), r.pressed)  // "Elegir", "Zarpar": never the gem reroll
+    }
+
+    @Test
+    fun guildPartsAreSkippedWhenTheGuildListOpens() {
+        L.setLanguage("es")
+        val list = listOf(t("Lista de Gremios", 480, 450, 960, 510), t("Crear Gremio", 300, 1780, 690, 1834))
+        assertEquals(Parts.SKIPPED, make(voyageLobby, list).raid())
+        assertEquals(Parts.SKIPPED, make(voyageLobby, list).donate())
+        assertEquals(Parts.SKIPPED, make(voyageLobby, voyageLobby, list).voyage())  // (the power is read from a second frame if needed)
+        assertEquals(List(3) { Config.GUILD_BUTTON }, device.taps)
+    }
+
+    @Test
+    fun aLobbyThatIgnoresTapsRecoversOnceAndReplaysTheLostParts() {
+        val r = object : AllDone(nav(Script.texts(MODES_TOP))) {
+            var dead = true
+            override fun patrol(): String = if (dead) throw LobbyStill("Expected the patrol popup") else super.patrol()
+            override fun petbattle(): String = if (dead) throw LobbyStill("Expected the pet battles screen") else super.petbattle()
+        }
+        val progress = RoutineProgress()
+        assertThrows(StuckError::class.java) { r.runParts(progress) }
+        assertEquals(listOf("vip", "daily", "mail"), progress.parts.map { it.first })
+        r.dead = false
+        assertEquals(Parts.ALL.map { it to Parts.DONE }, r.runParts(progress))
+    }
+
+    // --- pet battles ---
+
+    private fun petMain(tickets: Int) = listOf(t("Batallas de", 260, 45, 456, 90), t("Mi equipo", 279, 263, 456, 310),
+        t("T$tickets", 1080, 60, 1110, 110), t("Desafiar", 610, 2387, 829, 2445))
+
+    private fun petPanel(vararg powers: String) = listOf(t("Elige oponente", 510, 340, 930, 400), t("266,3k", 380, 455, 506, 505),
+        t("Recarga Gratis", 510, 1903, 928, 1984)) + powers.flatMapIndexed { i, p ->
+        listOf(t("Desafiar", 982, 597 + 288 * i, 1159, 649 + 288 * i), t(p, 770, 670 + 288 * i, 870, 714 + 288 * i)) }
+
+    private fun petRoutine(vararg screens: List<Text>): Routine {
+        L.setLanguage("es")
+        val arrow = Canvas().paste(template("back_arrow.png"), 120, 2447).frame
+        val frames = screens.map { s -> (if (find(s, L.PET_AUTO) != null) arrow else Frame(1, 1, IntArray(1))) to s }  // distinct frames
+        val ocr = FakeOcr { img, region ->
+            val i = frames.firstOrNull { it.first === img }?.second?.firstOrNull { it.text.matches(Regex("T\\d")) }
+            if (region == Config.PET_TICKETS_REGION && i != null) listOf(t(i.text.drop(1), 1080, 60, 1110, 110)) else emptyList()
+        }
+        val n = object : Navigator(device, ocr, clock = clock) {
+            private val script = Script(frames)
+            override fun capture() = script.next()
+            override fun openLobby(img: Frame, texts: List<Text>) = Screens.parseLobby(texts)
+            override fun goToLobby() = Lobby(Mode.NORMAL, null, Text("INICIO", 0, 0, 1, 1), null, null)
+        }
+        return Routine(device, ocr, n, clock = clock)
+    }
+
+    private val petLobby = ES_LOBBY + t("de Mascotas", 1257, 1192, 1438, 1223)
+    private val petTeam = listOf(t("Optimización", 569, 2387, 869, 2455), t("Auto", 660, 2450, 780, 2490))
+    private val won = listOf(t("¡VICTORIA!", 520, 860, 920, 940), t("Confirmar", 533, 2255, 906, 2341))
+
+    @Test
+    fun petBattlesOptimizesTheTeamThenFightsTheHighestWeakerTeam() {
+        val panel = petPanel("300k", "264,7k", "100k")
+        val r = petRoutine(petLobby, petMain(1), petTeam, petTeam, petTeam, petMain(1), panel, panel, won, petMain(0))
+        assertEquals(Parts.DONE, r.petbattle())
+        assertEquals(listOf(P(1347, 1207), P(367, 286), P(719, 2421)), device.taps.take(3))
+        assertNear(P(120, 2447), device.taps[3])
+        assertEquals(listOf(P(719, 2416), P(1070, 911), P(719, 2298)), device.taps.drop(4))
+        assertEquals(0, device.swipes.size)
+    }
+
+    @Test
+    fun petBattlesAllStrongerScrollsRefreshesThenTakesTheWeakest() {
+        val strong = petPanel("300k", "290k"); val last = petPanel("290k", "280k")
+        val r = petRoutine(petLobby, petMain(1), petTeam, petTeam, petTeam, petMain(1), strong, strong, last, strong, last, won, petMain(0))
+        assertEquals(Parts.DONE, r.petbattle())
+        assertEquals(List(2) { Config.PET_LIST_SCROLL }, device.swipes)
+        assertEquals(listOf(P(719, 1943), P(1070, 911)), device.taps.subList(5, 7))
+    }
+
+    @Test
+    fun petBattlesWithoutTicketsOrWithoutTheIcon() {
+        assertEquals(Parts.DONE, petRoutine(petLobby, petMain(0)).petbattle())  // the team is left alone
+        assertEquals(listOf(P(1347, 1207)), device.taps)
+        assertEquals(Parts.SKIPPED, petRoutine(ES_LOBBY, ES_LOBBY).petbattle())
+        assertEquals(listOf(Config.LOBBY_RIGHT_SCROLL), device.swipes)  // its column was scrolled once
     }
 
     companion object {

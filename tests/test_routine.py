@@ -36,8 +36,8 @@ class FakeNav:
     def go_to_lobby(self):
         self.lobby_visits += 1
 
-    def _fail(self, msg, img):
-        raise NavigationError(msg)
+    def _fail(self, msg, img, error=NavigationError):
+        raise error(msg)
 
 
 @pytest.fixture(autouse=True)
@@ -73,14 +73,15 @@ def test_failed_part_is_reported_and_the_next_one_runs(monkeypatch):
     monkeypatch.setattr(r, "vip", lambda: routine.DONE)
     monkeypatch.setattr(r, "donate", lambda: routine.DONE)
     monkeypatch.setattr(r, "patrol", lambda: routine.DONE)
-    for part in ("daily", "mail", "dojo", "dive", "voyage"):
+    for part in ("daily", "mail", "petbattle", "dojo", "dive", "voyage"):
         monkeypatch.setattr(r, part, lambda: routine.DONE)
     results = r.run_parts()
-    assert results == [("vip", "done"), ("daily", "done"), ("mail", "done"), ("patrol", "done"), ("arena", "failed"),
+    assert results == [("vip", "done"), ("daily", "done"), ("mail", "done"), ("patrol", "done"), ("petbattle", "done"),
+                       ("arena", "failed"),
                        ("dojo", "done"), ("tower", "done"), ("dive", "done"), ("mines", "done"), ("pets", "done"),
                        ("raid", "skipped"), ("donate", "done"), ("voyage", "done")]
     assert ran == ["ok"]
-    assert r.nav.lobby_visits == 8  # stays in the modes tab; lobby after VIP, daily, mail, patrol, modes, raid, donation, voyages
+    assert r.nav.lobby_visits == 9  # stays in the modes tab; lobby after VIP, daily, mail, patrol, pet battles, modes, raid, donation, voyages
 
 
 def skill_screen(chosen, needed, rarities):
@@ -277,7 +278,7 @@ def test_patrol_claims_then_uses_every_quick_patrol(monkeypatch):
     monkeypatch.setattr(routine.config, "VIDEO_SETTLE", 0)
     monkeypatch.setattr(routine.config, "UI_SETTLE", 0)
     monkeypatch.setattr(routine, "parse_quick_patrol", _fake_quick)
-    r = make([PATROL_LOBBY, PATROL, CLAIM_ES, PATROL, quick(1, 1), CLAIM_ES, quick(0, 1), quick(0, 0)], ads=True)
+    r = make([PATROL_LOBBY, PATROL, CLAIM_ES, PATROL, quick(1, 1), quick(1, 1), CLAIM_ES, quick(0, 1), quick(0, 0)], ads=True)
     assert r.patrol() == routine.DONE
     assert r.patrol_wait == routine.config.PATROL_CLAIM_AFTER  # claimed: the counter starts again
     assert r.device.taps == [(720, 1922), (945, 1775), (720, 2320), (495, 1775),  # patrol, claim, reward, quick
@@ -288,7 +289,7 @@ def test_quick_patrol_with_energy_needs_enough_energy(monkeypatch):
     labels.set_language("es")
     monkeypatch.setattr(routine.config, "UI_SETTLE", 0)
     monkeypatch.setattr(routine, "parse_quick_patrol", _fake_quick)
-    r = make([PATROL_LOBBY, PATROL, PATROL, quick(0, 2, energy="7/34")])
+    r = make([PATROL_LOBBY, PATROL, PATROL, quick(0, 2, energy="7/34"), quick(0, 2, energy="7/34")])
     assert r.patrol() == routine.DONE
     assert (980, 1475) not in r.device.taps  # 7 energy < 10
 
@@ -318,7 +319,7 @@ def test_patrol_reward_is_only_claimed_after_2_hours(monkeypatch):
     monkeypatch.setattr(routine, "parse_quick_patrol", _fake_quick)
     assert routine.config.PATROL_CLAIM_AFTER == 2 * 3600
     early = [Text("Tiempo de patrulla: 1:59:59", 560, 1025, 960, 1070)] + PATROL[1:]
-    r = make([PATROL_LOBBY, early, quick(0, 0)])
+    r = make([PATROL_LOBBY, early, quick(0, 0), quick(0, 0)])
     assert r.patrol() == routine.DONE
     assert (945, 1775) not in r.device.taps  # "Reclamar" not pressed
     assert r.device.taps == [(720, 1922), (495, 1775)]  # patrol, then quick patrol only
@@ -331,7 +332,7 @@ def test_patrol_reward_with_an_unreadable_counter_is_claimed(monkeypatch):
     monkeypatch.setattr(routine.config, "UI_SETTLE", 0)
     monkeypatch.setattr(routine, "parse_quick_patrol", _fake_quick)
     capped = [Text("Tiempo de patrulla:", 560, 1025, 860, 1070)] + PATROL[1:]
-    r = make([PATROL_LOBBY, capped, CLAIM_ES, PATROL, quick(0, 0)])
+    r = make([PATROL_LOBBY, capped, CLAIM_ES, PATROL, quick(0, 0), quick(0, 0)])
     assert r.patrol() == routine.DONE
     assert r.device.taps[:3] == [(720, 1922), (945, 1775), (720, 2320)]  # patrol, claim, reward
     assert r.patrol_wait == routine.config.PATROL_CLAIM_AFTER
@@ -361,7 +362,7 @@ def test_open_mode_waits_for_the_list_to_stop_after_scrolling():
 def test_a_stuck_lobby_between_parts_does_not_abort_the_routine(monkeypatch):
     """Review: go_to_lobby raising between parts used to skip every remaining part."""
     r = make([])
-    for part in ("vip", "daily", "mail", "arena", "dojo", "tower", "dive", "patrol", "raid", "donate", "voyage"):
+    for part in ("vip", "daily", "mail", "petbattle", "arena", "dojo", "tower", "dive", "patrol", "raid", "donate", "voyage"):
         monkeypatch.setattr(r, part, lambda: routine.DONE)
     monkeypatch.setattr(r, "dungeon", lambda label: routine.DONE)
     monkeypatch.setattr(r, "_back_to_modes", lambda: True)
@@ -394,7 +395,7 @@ def test_without_ads_dungeon_tickets_and_quick_patrol_videos_are_skipped(monkeyp
     monkeypatch.setattr(routine.config, "UI_SETTLE", 0)
     monkeypatch.setattr(routine, "parse_quick_patrol", _fake_quick)
     early = [Text("Tiempo de patrulla: 1:00:00", 560, 1025, 960, 1070)] + PATROL[1:]
-    r = make([PATROL_LOBBY, early, quick(1, 0)])
+    r = make([PATROL_LOBBY, early, quick(1, 0), quick(1, 0)])
     assert r.patrol() == routine.DONE
     assert r.device.taps == [(720, 1922), (495, 1775)]  # patrol, quick patrol; not its video
 
@@ -590,7 +591,7 @@ def test_run_parts_resumes_after_a_restart_at_the_part_that_broke(monkeypatch):
                 raise error
             return routine.DONE
         return run
-    for name in ("vip", "daily", "mail", "arena", "dojo", "dive", "patrol", "raid", "donate", "voyage"):
+    for name in ("vip", "daily", "mail", "petbattle", "arena", "dojo", "dive", "patrol", "raid", "donate", "voyage"):
         monkeypatch.setattr(r, name, part(name))
     monkeypatch.setattr(r, "tower", part("tower", RuntimeError("emulator froze")))
     monkeypatch.setattr(r, "dungeon", lambda label: routine.DONE)
@@ -607,7 +608,7 @@ def test_run_parts_resumes_after_a_restart_at_the_part_that_broke(monkeypatch):
 
 def test_a_part_that_keeps_breaking_the_run_is_marked_failed(monkeypatch):
     r = make([MODES_TOP] * 40)
-    for name in ("vip", "daily", "mail", "arena", "dojo", "dive", "patrol", "raid", "donate", "voyage", "tower"):
+    for name in ("vip", "daily", "mail", "petbattle", "arena", "dojo", "dive", "patrol", "raid", "donate", "voyage", "tower"):
         monkeypatch.setattr(r, name, lambda: routine.DONE)
     monkeypatch.setattr(r, "dungeon", lambda label: (_ for _ in ()).throw(RuntimeError("frozen")))
     progress = {}
@@ -623,7 +624,7 @@ def test_a_failed_part_left_stuck_restarts_and_resumes_at_the_next_part(monkeypa
     """A part that fails where the lobby can't be reached any more (a screen nothing recognizes) used to
     make every following part fail too; now the run restarts the emulator and goes on with the next part."""
     r = make([])
-    for part in ("vip", "daily", "mail", "dojo", "tower", "dive", "patrol", "raid", "donate", "voyage"):
+    for part in ("vip", "daily", "mail", "petbattle", "dojo", "tower", "dive", "patrol", "raid", "donate", "voyage"):
         monkeypatch.setattr(r, part, lambda: routine.DONE)
     monkeypatch.setattr(r, "dungeon", lambda label: routine.DONE)
     monkeypatch.setattr(r, "arena", lambda: (_ for _ in ()).throw(NavigationError("Expected the arena screen")))
@@ -736,3 +737,134 @@ def test_voyages_skipped_outside_a_guild_or_without_the_harbour(monkeypatch):
     assert r.voyage() == routine.SKIPPED and r.device.taps == []
     r = voyage_routine(monkeypatch, [VOYAGE_LOBBY, GUILD_MAP])  # a guild map from before the update
     assert r.voyage() == routine.SKIPPED and r.device.taps == [routine.config.GUILD_BUTTON]
+
+
+# --- Pet Battles (seen 2026-12-25, Spanish) ---------------------------------------------
+
+PET_LOBBY = [*ES_LOBBY, Text("de Mascotas", 1257, 1192, 1438, 1223)]
+PET_TEAM = [Text("Mi fila de mascotas", 450, 100, 990, 150), Text("Optimización", 569, 2387, 869, 2455), Text("Auto", 660, 2450, 780, 2490)]
+
+
+def pet_main(tickets):
+    return [Text("Batallas de", 260, 45, 456, 90), Text("Mi equipo", 279, 263, 456, 310), Text(f"T{tickets}", 1080, 60, 1110, 110),
+            Text("Desafiar", 610, 2387, 829, 2445)]
+
+
+def pet_panel(*powers, own="266,3k", refresh=True):
+    rows = [t for i, p in enumerate(powers) for t in (
+        Text("Desafiar", 982, 597 + 288 * i, 1159, 649 + 288 * i), Text(p, 770, 670 + 288 * i, 870, 714 + 288 * i),
+        Text("1038", 540, 670 + 288 * i, 598, 714 + 288 * i))]
+    return [Text("Elige oponente", 510, 340, 930, 400), Text(own, 380, 455, 506, 505), Text("1020", 710, 455, 804, 505), *rows,
+            *([Text("Recarga Gratis", 510, 1903, 928, 1984)] if refresh else [])]
+
+
+WON = [Text("¡VICTORIA!", 520, 860, 920, 940), Text("Confirmar", 533, 2255, 906, 2341)]
+
+
+def pet_routine(monkeypatch, screens):
+    from roguebot import mode_screens
+    labels.set_language("es")
+    monkeypatch.setattr(routine.config, "UI_SETTLE", 0)
+    monkeypatch.setattr(routine, "back_arrow", lambda img: (120, 2447))
+    monkeypatch.setattr(routine, "parse_pet_battles", lambda img, texts, ocr: next(
+        (mode_screens.PetBattlesScreen(texts[3], texts[1], int(texts[2].text[1:])) for _ in [0]
+         if len(texts) == 4 and texts[1].text == "Mi equipo"), None))
+    r = make(screens)
+    r.device.swipes = []
+    r.device.swipe = lambda a, b, duration=0: r.device.swipes.append((a, b))
+    return r
+
+
+def test_pet_battles_optimizes_the_team_then_fights_the_highest_weaker_team(monkeypatch):
+    r = pet_routine(monkeypatch, [PET_LOBBY, pet_main(1), PET_TEAM, PET_TEAM, PET_TEAM, pet_main(1),
+                                  pet_panel("300k", "264,7k", "100k"), pet_panel("300k", "264,7k", "100k"), WON, pet_main(0)])
+    assert r.petbattle() == routine.DONE
+    assert r.device.taps == [(1347, 1207), (367, 286), (719, 2421), (120, 2447),  # icon, team, auto, back
+                             (719, 2416), (1070, 911), (719, 2298)]              # challenge, 2nd row, confirm
+    assert r.device.swipes == []
+
+
+def test_pet_battles_all_stronger_scrolls_refreshes_then_takes_the_weakest(monkeypatch):
+    strong, last = pet_panel("300k", "290k"), pet_panel("290k", "280k")
+    r = pet_routine(monkeypatch, [PET_LOBBY, pet_main(1), PET_TEAM, PET_TEAM, PET_TEAM, pet_main(1), strong, strong,
+                                  last, strong, last, WON, pet_main(0)])
+    assert r.petbattle() == routine.DONE
+    assert r.device.swipes == [routine.config.PET_LIST_SCROLL] * 2  # before and after the free refresh
+    assert r.device.taps[5:7] == [(719, 1943), (1070, 911)]
+
+
+def test_pet_battles_without_tickets_leaves_the_team_alone(monkeypatch):
+    r = pet_routine(monkeypatch, [PET_LOBBY, pet_main(0)])
+    assert r.petbattle() == routine.DONE and r.device.taps == [(1347, 1207)]
+
+
+def test_pet_battles_missing_from_the_lobby_is_skipped(monkeypatch):
+    r = pet_routine(monkeypatch, [ES_LOBBY, ES_LOBBY])
+    assert r.petbattle() == routine.SKIPPED
+    assert r.device.taps == [] and r.device.swipes == [routine.config.LOBBY_RIGHT_SCROLL]  # its column was scrolled once
+
+
+# --- Sending ships, the new plunder panel, guild list, dead lobby ------------------------
+
+def test_voyages_send_ships_with_the_strongest_guard(monkeypatch):
+    def left(n):
+        return [Text("Viajes", 120, 80, 300, 140), Text(f"Viajes restantes hoy: {n}/3", 970, 200, 1390, 250),
+                Text("Saqueo", 897, 2470, 1094, 2536)]
+    send = [Text("Duración del viaje: 1h 40m", 480, 900, 1040, 950), Text("Zarpar", 846, 1925, 1034, 1997),
+            Text("Nueva tirada", 304, 1910, 566, 1952), Text("50", 640, 1912, 690, 1952)]
+    choose = [*send, Text("Elegir", 980, 1390, 1120, 1446)]
+    guards = [Text("Guardias Aliadas", 480, 500, 960, 556), Text("Elegir", 980, 780, 1120, 836), Text("1,1b", 550, 860, 620, 900),
+              Text("Elegir", 980, 1008, 1120, 1064), Text("1,4b", 550, 1088, 620, 1128)]
+    r = voyage_routine(monkeypatch, [VOYAGE_LOBBY, GUILD_MAP_HARBOUR, left(1), left(1), choose, guards, send, send, send,
+                                     left(0), plunder(0)])
+    monkeypatch.setattr(routine, "free_docks", lambda img: [(295, 1158), (720, 1158)])
+    assert r.voyage() == routine.DONE
+    assert r.device.taps == [routine.config.GUILD_BUTTON, (597, 2185), (295, 1158), (1050, 1036), (995, 2503)]  # the 1,4b guard
+    assert r.pressed == [(1050, 1418), (940, 1961)]  # "Elegir", "Zarpar": never the gem reroll
+
+
+def test_guard_pay_over_the_harbour_is_collected(monkeypatch):
+    """Seen 2026-12-15: it hid the plunder tab and the part failed."""
+    pay = [Text("Paga del Guardia Aliado", 450, 790, 1000, 850), Text("Recolectar", 600, 1480, 840, 1540)]
+    r = voyage_routine(monkeypatch, [VOYAGE_LOBBY, GUILD_MAP_HARBOUR, VOYAGES, pay, plunder(0)])
+    assert r.voyage() == routine.DONE
+    assert (720, 1510) in r.device.taps
+
+
+@pytest.mark.parametrize("part", ["raid", "donate", "voyage"])
+def test_guild_parts_are_skipped_when_the_guild_list_opens(monkeypatch, part):
+    """Seen 2026-12-17: the lobby shows "Gremio" without a guild too; every guild part failed for 20 s."""
+    r = voyage_routine(monkeypatch, [VOYAGE_LOBBY, [Text("Lista de Gremios", 480, 450, 960, 510), Text("Crear Gremio", 300, 1780, 690, 1834)]])
+    assert getattr(r, part)() == routine.SKIPPED
+    assert r.device.taps == [routine.config.GUILD_BUTTON]
+
+
+def test_a_lobby_that_ignores_taps_restarts_once_and_replays_the_lost_parts(monkeypatch):
+    """Seen 2026-12-19: the lobby took no input and 10 parts failed in a row until the restart."""
+    r = make([])
+    ran = []
+
+    def fake(name):
+        def run():
+            ran.append(name)
+            if name in ("patrol", "petbattle") and ran.count(name) == 1:
+                raise routine.LobbyStill("Expected the patrol popup")
+            return routine.DONE
+        return run
+    for part in ("vip", "daily", "mail", "patrol", "petbattle", "arena", "dojo", "tower", "dive", "raid", "donate", "voyage"):
+        monkeypatch.setattr(r, part, fake(part))
+    monkeypatch.setattr(r, "dungeon", lambda label: routine.DONE)
+    monkeypatch.setattr(r, "_back_to_modes", lambda: True)
+    progress = {}
+    with pytest.raises(routine.StuckError):
+        r.run_parts(progress)
+    assert [p for p, _ in progress["parts"]] == ["vip", "daily", "mail"]
+    assert r.run_parts(progress) == [(p, routine.DONE) for p in routine.PARTS]
+
+
+def test_a_bag_opened_after_the_tower_is_tapped_away(monkeypatch):
+    """Seen 2026-12-17..18: "Bolsa de adepto" + "Toca para continuar" failed the tower and restarted MuMu 10 times."""
+    labels.set_language("es")
+    r = make([])
+    assert r._claim_or([Text("Bolsa de adepto", 600, 250, 860, 300), Text("Toca para continuar", 560, 2335, 875, 2380)], lambda t: t) is None
+    assert r.device.taps == [(717, 2357)]

@@ -150,6 +150,15 @@ object Config {
     val GUILD_BUTTON = P(89, 2130)
     val GUILD_HALL_LABEL_Y = 900 to 1150  // guild map: the castle's "Sala de / Gremio" label band
     val LOBBY_POWER_REGION = Region(100, 100, 420, 175)  // lobby top-left: our power "262,9m" under the name
+    // Guild voyages, "Viaje" tab: a free dock shows a lime "+" (the paid third one a ticket with a lock)
+    val VOYAGE_DOCKS_Y = 950 to 1350
+    val VOYAGE_PLUS_HSV = intArrayOf(34, 170, 170) to intArrayOf(38, 205, 245)
+    const val VOYAGE_PLUS_CELLS = 3
+    const val VOYAGE_PLUS_MIN = 500
+    const val VOYAGE_PLUS_GAP = 200
+    val VOYAGE_GUARD_ROWS_Y = 700 to 1800     // allied guard list: rows whole on screen, their "Elegir"
+    val VOYAGE_GUARD_POWER_X = 490 to 690     // a guard's power "1,4b"...
+    val VOYAGE_GUARD_POWER_BELOW = 40 to 105  // ...this far below the row's "Elegir"
     // Guild voyages, "Saqueo" tab: rival ships on the sea, a panel for the selected one
     val PLUNDER_SEA_Y = 450 to 1350
     val PLUNDER_HULL_HSV = intArrayOf(5, 90, 60) to intArrayOf(22, 255, 230)  // their wooden hulls (the sea is blue)
@@ -157,7 +166,10 @@ object Config {
     const val PLUNDER_HULL_MIN = 500
     const val PLUNDER_HULL_GAP = 150
     val PLUNDER_PANEL_Y = 1580 to 2300
-    val PLUNDER_POWER_REGION = Region(200, 1850, 700, 1950)
+    val PLUNDER_POWER_REGION = Region(200, 1810, 500, 1950)
+    val PLUNDER_NAME_Y = 1750 to 1812  // the defender's name, above the power (panel since 2026-12-25)
+    val PLUNDER_SWORDS = listOf(Region(1215, 1585, 1290, 1660), Region(1295, 1585, 1370, 1660))  // red = a plunder left
+    const val PLUNDER_SWORD_RED_MIN = 0.2
     val PLUNDER_NEXT = P(1178, 2196)  // the panel's › arrow: the next ship (it wraps around)
     const val PLUNDER_MAX_SHIPS = 12
     val ARENA_TICKETS_REGION = Region(815, 45, 940, 125)
@@ -166,6 +178,16 @@ object Config {
     val ARENA_ROWS_Y = 550 to 1900
     val ARENA_ROW_POWER_X = 480 to 680
     val ARENA_ROW_POWER_BELOW = 30 to 130
+    // Pet Battles: its icon in the lobby's right column, its screen and its opponent list
+    const val LOBBY_RIGHT_ICONS_MIN_X = 1200
+    val LOBBY_RIGHT_SCROLL = P(1350, 1450) to P(1350, 900)  // that column scrolls: drag to its lower icons
+    val PET_TICKETS_REGION = Region(1040, 45, 1190, 125)
+    val PET_POWER_Y = 445 to 515
+    val PET_POWER_REGION = Region(370, 445, 535, 515)
+    val PET_ROWS_Y = 580 to 1700           // rows whole on screen; the 5th needs a scroll
+    val PET_ROW_POWER_X = 755 to 930       // the value left of it is the rank score
+    val PET_ROW_POWER_BELOW = 40 to 105
+    val PET_LIST_SCROLL = P(720, 1600) to P(720, 900)
     val TOWER_CHEST = P(720, 1240)
     val DUNGEON_TICKETS_Y = 1650 to 1780
     const val SKILL_CARD_TAP_BELOW_RARITY = 90
@@ -177,10 +199,12 @@ object Config {
     // Portal del Caos node map: the node to play next glows blue; its card shows "Intensidad" and "Inicio" ⚡cost
     val CHAOS_ENERGY_X = 1200..1440
     // A playable node's aura takes its ring's colour: blue (cyan "Normal" node), purple (magenta "Caótico" node), red (boss),
-    // each with the aura px it needs (purple path lines reach ~2000)
+    // each with the aura px it needs (purple path lines reach ~2830 where two meet; gold not seen glowing yet, other gold nodes ≤1460)
     val CHAOS_GLOWS = listOf((intArrayOf(95, 100, 150) to intArrayOf(112, 255, 255)) to 1500,
-        (intArrayOf(125, 40, 230) to intArrayOf(160, 200, 255)) to 2800,
-        (intArrayOf(160, 60, 180) to intArrayOf(180, 230, 255)) to 800)  // the depth's boss: red-pink
+        (intArrayOf(125, 40, 230) to intArrayOf(160, 200, 255)) to 3200,
+        (intArrayOf(160, 60, 180) to intArrayOf(180, 230, 255)) to 800,  // the depth's boss: red-pink
+        (intArrayOf(15, 90, 200) to intArrayOf(32, 255, 255)) to 2400)
+    const val CHAOS_NODES_TIMEOUT = 15.0  // for the map to settle and its playable nodes to glow
     const val CHAOS_NODE_STILL = 20  // px a node may move between two frames and count as settled
     const val CHAOS_GLOW_CELLS = 9
     const val CHAOS_NODE_GAP = 300

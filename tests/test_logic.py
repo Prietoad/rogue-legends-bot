@@ -518,7 +518,7 @@ def test_go_to_lobby_resumes_an_interrupted_level(monkeypatch):
 
 
 def test_go_to_lobby_plays_out_a_level_left_on_screen(monkeypatch):
-    nav = _resume_nav(monkeypatch, [[], EN_LOBBY])
+    nav = _resume_nav(monkeypatch, [[], [], EN_LOBBY])  # seen on two frames in a row
     monkeypatch.setattr(Navigator, "_on_board", staticmethod(lambda img, texts: not texts))
     played = []
     nav.resume_level = lambda: played.append("level")
@@ -658,7 +658,7 @@ def test_pending_stars_scrolls_up_then_gives_up_at_level_1(monkeypatch):
 
 def test_version():
     import roguebot
-    assert roguebot.__version__ == "1.15.1"
+    assert roguebot.__version__ == "1.16.0"
 
 
 def test_data_dir_is_next_to_the_exe_when_frozen(monkeypatch, tmp_path):
@@ -1096,3 +1096,62 @@ def test_go_to_lobby_opens_the_cleared_tower_chest(monkeypatch):
     nav._capture = capture
     nav.go_to_lobby()
     assert nav.device.taps == [config.TOWER_CHEST, (120, 2447)]
+
+
+def test_a_lost_server_mid_level_is_resynced_and_the_level_resumed(monkeypatch):
+    """Seen 2026-12-18: "Servidor desconectado" over a skill pick; the bot waited on it until it gave up."""
+    from roguebot import play
+    from roguebot.screens import LevelScreen as S, LevelState
+    labels.set_language("es")
+    frames = [[Text("Servidor desconectado", 450, 1000, 990, 1050), Text("Resincronizar", 560, 1480, 880, 1540)],
+              [Text("¿Continuar la aventura?", 440, 1000, 1000, 1060), Text("Abandonar", 330, 1480, 600, 1540),
+               Text("Confirmar", 840, 1480, 1100, 1540)], []]
+    monkeypatch.setattr(play.time, "sleep", lambda s: None)
+    monkeypatch.setattr(play, "classify_level_screen",
+                        lambda img, texts: LevelState(S.UNKNOWN) if texts else LevelState(S.VICTORY, (720, 2300)))
+
+    class Dev(_TapLog):
+        def screenshot(self):
+            return None
+
+    class Ocr:
+        def read(self, img):
+            return frames.pop(0)
+    try:
+        player = play.Player(Dev(), Ocr())
+        assert player.play_level() is S.VICTORY
+    finally:
+        labels.set_language(None)
+    assert player.device.taps == [(720, 1510), (970, 1510), (720, 2300)]
+
+
+def test_energy_claim_closes_a_popup_with_an_x_that_covers_it(monkeypatch):
+    """Seen 2026-12-22: "¿Te estás divirtiendo?" (only a ✕) over the energy popup: "Energy popup did not settle"."""
+    from roguebot import navigation
+    from roguebot.screens import EnergyOffers
+    monkeypatch.setattr(navigation.time, "sleep", lambda s: None)
+    offers = iter([None, EnergyOffers(None, None, 0)])
+    monkeypatch.setattr(navigation, "parse_energy_popup", lambda img, texts: next(offers))
+    crosses = iter([(1300, 700)])
+    monkeypatch.setattr(navigation, "close_button", lambda img: next(crosses, None))
+    nav, _ = _nav_on(_lobby_texts(Text("APAGADO", 880, 2060, 990, 2095), Text("de Estrellas", 840, 1910, 960, 1945)))
+    labels.set_language("es")
+    try:
+        assert nav.claim_free_energy() == 20
+    finally:
+        labels.set_language(None)
+    assert nav.device.taps == [config.ENERGY_ICON, (1300, 700), config.ENERGY_ICON, config.ENERGY_POPUP_CLOSE]
+
+
+def test_go_to_lobby_resyncs_a_lost_server():
+    import numpy as np
+    nav, navigation = _nav_on([])
+    lobby = _lobby_texts(Text("APAGADO", 880, 2060, 990, 2095), Text("de Estrellas", 840, 1910, 960, 1945))
+    frames = iter([[Text("Resincronizar", 560, 1480, 880, 1540)], lobby])
+    nav._capture = lambda: (np.zeros((2560, 1440, 3), np.uint8), next(frames))
+    labels.set_language("es")
+    try:
+        nav.go_to_lobby()
+    finally:
+        labels.set_language(None)
+    assert nav.device.taps == [(720, 1510)]

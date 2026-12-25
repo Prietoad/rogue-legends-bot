@@ -144,6 +144,18 @@ CONTRACT_TERMS = (                                   # what a contract's text is
     (_l("se eliminan todas las fogatas", "campfires are removed"), -2),
     (_l("casillas enemigas", "enemy tiles"), 1),     # half the enemy tiles removed, for EXP and shop coins
     (_l("quedan desactivadas", "are disabled"), -3),  # half the skills disabled for the next 5 fights (the elites)
+    # The other terms of ~800 contracts in the logs until 2026-12-25 (weights estimated, not measured)
+    (_l("mercado negro", "black market"), 2),        # every shop is a black market (half price)
+    (_l("500 fichas", "500 shop"), 2),               # 500 shop coins (~5 skills)
+    (_l("menos de hp", "less hp"), 2),               # elites and bosses start with 25% less HP
+    (_l("mega buff", "mega buff"), 2),               # a golden path of mega buff tiles
+    (_l("primera compra", "first purchase"), 1),     # the first shop purchase is free
+    (_l("exp obtenida", "exp gained"), -2),          # half the EXP: fewer skills
+    (_l("revivir esta", "revive is"), -2),           # no revive (the free one is lost)
+    (_l("se convierte en basura", "becomes junk"), -2),  # the next mythic skill is lost
+    (_l("tus mascotas quedan", "pets are"), -1),     # no pets for the first 3 rounds of each battle
+    (_l("pierde 5%", "lose 5%"), -3),                # -5% max HP after every battle
+    (_l("de tropezar", "to trip"), -3),              # half the basic attacks hurt us instead
 )
 TREASURE_MINER = _l("minero de tesoros", "treasure miner")  # minigame: dig a 7x7 grid for treasures (skills); en guessed
 TREASURES_LEFT = _l("tesoros restantes", "treasures left")  # "Tesoros Restantes: 5"; en guessed
@@ -158,6 +170,12 @@ MINES = _l("minas de cristal", ("crystal mines", "crystalmines"))
 PETS = _l(("reino de las mascotas", "reino de mascotas"), ("pet kingdom", "petkingdom"))
 CHALLENGE = _l(("desafiar", "desafio"), "challenge")  # exact (arena/tower/mines/raid button; tower: "Desafío")
 ARENA_PANEL = _l("desafio de la arena", "arena challenge")  # opponent list title
+# Pet Battles (seen 2026-12-25, Spanish; en guessed): an arena fought by a team of 6 pets, from the lobby's right column.
+PET_BATTLES_ICON = _l("de mascotas", ("pet battles", "battles"))  # lobby icon, wraps "Batallas / de Mascotas"
+PET_BATTLES = _l("batallas de", "pet battles")       # its screen's title, top-left: "Batallas de / Mascotas"
+PET_TEAM = _l(("mi equipo", "miequipo"), ("my team", "myteam"))  # its team screen button
+PET_AUTO = _l(("optimizacion", "optimizac"), ("auto optimize", "optimize", "auto-optimize"))  # team screen: "Optimización Auto"
+PET_PANEL = _l("elige oponente", ("choose opponent", "choose an opponent", "select opponent"))  # opponent list title
 FREE_REFRESH = _l("recarga gratis", "free refresh")  # opponent list refresh, only when free
 TOWER_TITLE = _l(("torre de los heroes", "torre carmesi"), ("tower of heroes", "crimson tower"))  # renamed "Torre Carmesí" 2026-12 (en guessed)
 TOWER_NEXT_FLOOR = _l("proximo piso", "next floor")  # tower victory: starts the next floor (one more ticket); en guessed
@@ -186,11 +204,19 @@ RAID_BOSS = _l("incursion", "raid boss")            # guild map; Spanish wraps "
 # your ships (3 a day) and collect them when back; tab "Saqueo": plunder rival guilds' ships (2 a day).
 VOYAGES = _l("viajes", "voyages")                     # exact; guild map label, and the harbour screen title
 VOYAGES_LEFT = _l("viajes restantes hoy", "voyages left today")  # "Viajes restantes hoy: 0/3"
+VOYAGE_DURATION = _l("duracion del viaje", "voyage duration")  # send dialog: "Duración del viaje: 1h 40m"
+VOYAGE_CHOOSE = _l("elegir", ("choose", "select"))    # exact; send dialog and guard list: pick the allied guard
+VOYAGE_GUARDS = _l("guardias aliad", ("allied guard", "ally guard"))  # guard list title "Guardias Aliadas"
+VOYAGE_SAIL = _l("zarpar", ("set sail", "sail"))      # exact; send dialog ("Nueva tirada" next to it costs 50 gems)
+GUARD_PAY = _l("paga del guardia", ("guard's pay", "guard pay", "ally guard pay"))  # reward popup over the harbour, "Recolectar"
 VOYAGE_COLLECT = _l("recolectar", "collect")          # exact; a ship back: "Llegó - listo para recolectar"
 PLUNDER = _l("saqueo", "plunder")                     # exact; the bottom tab, and the button of a rival ship's panel
 PLUNDER_TITLE = _l("barcos rivales", "rival ships")   # the plunder tab's title
 PLUNDER_ATTEMPTS = _l("intentos restantes hoy", "attempts left today")  # "Intentos restantes hoy: 0/2"
-PLUNDER_SHIP = _l("barco de", "ship of")              # panel header "Barco de biff · llega en 5m 7s"
+# Panel header: "Barco de biff · llega en 5m 7s"; since the 2026-12-25 update "Dueño ... Llega en 2h 6m" (the owner
+# defends) with the name below. "Guardia aliado" is seen on our own ships only; a rival's guard may show the same.
+PLUNDER_SHIP = _l(("barco de", "dueno", "guardia aliado"), ("ship of", "owner", "allied guard", "ally guard"))
+SHIP_NAMED = _l("barco de", "ship of")                # the older header, with the name in it
 PLUNDERED = _l("saqueado", "plundered")               # "Saqueado 0/2": a ship can be plundered twice
 # Ship tiers, best first (the sail colour: yellow, purple, blue, green, white). "Legendario" not seen yet.
 SHIP_TIERS = (_l(("mitico", "mitica"), "mythic"), _l(("legendario", "legendaria"), "legendary"), _l(("epico", "epica"), "epic"),
@@ -200,6 +226,8 @@ RAID_ATTEMPTS = _l("intentos diarios", "daily attempts left")  # "Daily Attempts
 LEARN_SKILLS = _l("aprender habilidades", "learn skills")  # raid skill pick: "Learn Skills (0/2)"; not just "aprender" (the prompt has it)
 UPDATE_REQUIRED = _l("nueva actualizacion", "new update")  # game start: "Nueva Actualización" + ACTUALIZAR (Google Play); en (?)
 RESUME_ADVENTURE = _l(("continuar la aventura", "aventura en curso"), ("continue adventure", "ongoing adventure"))  # buttons: Abandonar / Confirmar
+RESYNC = _l("resincronizar", "resync")                # exact; "Servidor desconectado": reconnects; en (?)
+GUILD_LIST = _l("lista de gremios", "guild list")      # the lobby's "Gremio" button without a guild: join or create one; en (?)
 OK = _l(("ok", "aceptar", "confirmar"), ("ok", "confirm"))  # exact; fight results (tower victory: "Confirmar")
 TAP_TO_CONTINUE = CONTINUE_BUTTONS[1]                  # tower / mines / pets result
 TAP_TO_CLAIM = CONTINUE_BUTTONS[0]                     # reward popups ("Tap anywhere to claim")

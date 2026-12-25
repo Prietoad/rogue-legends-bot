@@ -22,9 +22,11 @@ It plays in Spanish or English.
   `data/skills.json` with inferred tags, which you can edit.
 - **Full routine:**
   - VIP cards "claim all";
+  - Pet Battles: auto-optimizes the team, then fights the highest opponent that is not stronger;
   - Arena, Tower, Crystal Mines and Pet Kingdom (tickets, free ads);
   - Patrol: the reward near its 8 h cap, plus free and energy quick patrols;
   - guild raid boss and the free guild donation;
+  - guild voyages: collects and sends your ships, plunders weaker rival ships;
   - then levels until out of energy, claiming free energy (Daily Pack, videos).
 - **Loop:** the full routine forever: routine → levels → wait for energy → again.
 - **Unattended:**

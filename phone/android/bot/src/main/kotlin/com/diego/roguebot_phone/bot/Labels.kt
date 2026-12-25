@@ -125,6 +125,17 @@ object L {
         l("se eliminan todas las fogatas", "campfires are removed") to -2,
         l("casillas enemigas", "enemy tiles") to 1,  // half the enemy tiles removed, for EXP and shop coins
         l("quedan desactivadas", "are disabled") to -3,  // half the skills disabled for the next 5 fights (the elites)
+        l("mercado negro", "black market") to 2,  // every shop is a black market (half price)
+        l("500 fichas", "500 shop") to 2,  // 500 shop coins (~5 skills)
+        l("menos de hp", "less hp") to 2,  // elites and bosses start with 25% less HP
+        l("mega buff", "mega buff") to 2,  // a golden path of mega buff tiles
+        l("primera compra", "first purchase") to 1,  // the first shop purchase is free
+        l("exp obtenida", "exp gained") to -2,  // half the EXP: fewer skills
+        l("revivir esta", "revive is") to -2,  // no revive (the free one is lost)
+        l("se convierte en basura", "becomes junk") to -2,  // the next mythic skill is lost
+        l("tus mascotas quedan", "pets are") to -1,  // no pets for the first 3 rounds of each battle
+        l("pierde 5%", "lose 5%") to -3,  // -5% max HP after every battle
+        l("de tropezar", "to trip") to -3,  // half the basic attacks hurt us instead
     )
     val TREASURE_MINER = l("minero de tesoros", "treasure miner")  // minigame: dig a 7x7 grid for treasures (skills); en guessed
     val TREASURES_LEFT = l("tesoros restantes", "treasures left")  // "Tesoros Restantes: 5"; en guessed
@@ -138,6 +149,12 @@ object L {
     val PETS = l(listOf("reino de las mascotas", "reino de mascotas"), listOf("pet kingdom", "petkingdom"))
     val CHALLENGE = l(listOf("desafiar", "desafio"), "challenge")
     val ARENA_PANEL = l("desafio de la arena", "arena challenge")
+    // Pet Battles (seen 2026-12-25, Spanish; en guessed)
+    val PET_BATTLES_ICON = l("de mascotas", listOf("pet battles", "battles"))  // lobby icon, wraps "Batallas / de Mascotas"
+    val PET_BATTLES = l("batallas de", "pet battles")
+    val PET_TEAM = l(listOf("mi equipo", "miequipo"), listOf("my team", "myteam"))
+    val PET_AUTO = l(listOf("optimizacion", "optimizac"), listOf("auto optimize", "optimize", "auto-optimize"))
+    val PET_PANEL = l("elige oponente", listOf("choose opponent", "choose an opponent", "select opponent"))
     val FREE_REFRESH = l("recarga gratis", "free refresh")
     val TOWER_TITLE = l(listOf("torre de los heroes", "torre carmesi"), listOf("tower of heroes", "crimson tower"))  // renamed "Torre Carmesí" 2026-12 (en guessed)
     val TOWER_NEXT_FLOOR = l("proximo piso", "next floor")  // tower victory: the next floor right away; en guessed
@@ -165,10 +182,17 @@ object L {
     val VOYAGES = l("viajes", "voyages")                     // exact; guild map label, and the harbour screen title
     val VOYAGES_LEFT = l("viajes restantes hoy", "voyages left today")
     val VOYAGE_COLLECT = l("recolectar", "collect")          // exact
+    val VOYAGE_DURATION = l("duracion del viaje", "voyage duration")
+    val VOYAGE_CHOOSE = l("elegir", listOf("choose", "select"))  // exact; pick the allied guard
+    val VOYAGE_GUARDS = l("guardias aliad", listOf("allied guard", "ally guard"))
+    val VOYAGE_SAIL = l("zarpar", listOf("set sail", "sail"))    // exact ("Nueva tirada" next to it costs 50 gems)
+    val GUARD_PAY = l("paga del guardia", listOf("guard's pay", "guard pay", "ally guard pay"))
     val PLUNDER = l("saqueo", "plunder")                     // exact; the bottom tab, and the panel's button
     val PLUNDER_TITLE = l("barcos rivales", "rival ships")
     val PLUNDER_ATTEMPTS = l("intentos restantes hoy", "attempts left today")
-    val PLUNDER_SHIP = l("barco de", "ship of")
+    // Panel header: "Barco de biff · llega en 5m"; since 2026-12-25 "Dueño ... Llega en 2h 6m" with the name below
+    val PLUNDER_SHIP = l(listOf("barco de", "dueno", "guardia aliado"), listOf("ship of", "owner", "allied guard", "ally guard"))
+    val SHIP_NAMED = l("barco de", "ship of")                // the older header, with the name in it
     val PLUNDERED = l("saqueado", "plundered")
     val SHIP_TIERS = listOf(l(listOf("mitico", "mitica"), "mythic"), l(listOf("legendario", "legendaria"), "legendary"),
         l(listOf("epico", "epica"), "epic"), l(listOf("raro", "rara"), "rare"), l("superior", listOf("superior", "uncommon")),
@@ -177,6 +201,8 @@ object L {
     val RAID_TITLE = l("asalto de gremio", "guild raid")
     val RAID_ATTEMPTS = l("intentos diarios", "daily attempts left")
     val LEARN_SKILLS = l("aprender habilidades", "learn skills")
+    val RESYNC = l("resincronizar", "resync")        // exact; "Servidor desconectado": reconnects; en guessed
+    val GUILD_LIST = l("lista de gremios", "guild list")  // the lobby's "Gremio" button without a guild; en guessed
     val UPDATE_REQUIRED = l("nueva actualizacion", "new update")
     val RESUME_ADVENTURE = l(listOf("continuar la aventura", "aventura en curso"), listOf("continue adventure", "ongoing adventure"))  // buttons: Abandonar / Confirmar
     val OK = l(listOf("ok", "aceptar", "confirmar"), listOf("ok", "confirm"))

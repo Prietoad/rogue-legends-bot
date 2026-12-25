@@ -705,3 +705,41 @@ def test_account_without_the_portal(monkeypatch):
     nav = _chaos_nav(monkeypatch, [everdale, everdale, MAP[:3]], [])  # no portal on the map
     with pytest.raises(ChaosUnavailable):
         nav.start_chaos()
+
+
+def test_chaos_map_at_the_start_of_a_depth(ocr):
+    """Seen 2026-12-25: the two lit paths leaving the depth's first node looked like a third playable node;
+    its tap opened no card and MuMu was restarted."""
+    from roguebot.screens import chaos_nodes
+    img, _ = load(ocr, "chaos_map_depth_start.png")
+    nodes = sorted(chaos_nodes(img))
+    assert len(nodes) == 2
+    for (x, y), (nx, ny) in zip(nodes, [(480, 1430), (960, 1430)]):
+        assert abs(x - nx) < 45 and abs(y - ny) < 45
+
+
+def test_chaos_spot_that_opens_no_card_is_passed_over(monkeypatch):
+    """A glow that is not a node (paths meeting): the other nodes are still played, no restart."""
+    from roguebot.navigation import NavigationError
+    monkeypatch.setattr(navigation.config, "CHANGE_TIMEOUT", 0)
+    nav = _chaos_nav(monkeypatch, [CHAOS_MAP, CHAOS_MAP, chaos_card("normal"), CHAOS_MAP, chaos_card("normal")],
+                     [(720, 1889), (968, 1395)])
+    monkeypatch.setattr(navigation, "close_button", lambda img: None)
+    nav._close_chaos_card = lambda img: nav._capture()
+    assert nav.start_chaos()
+    assert nav.device.taps == [(720, 1889), (968, 1395), (968, 1395)] and nav.started
+
+
+@pytest.mark.parametrize("worse, better", [  # terms from the logs until 2026-12-25
+    ("cada fogata se convierte en una posada (cura completa + mejora 2 habilidades). pierde 5% de hp max despues de cada batalla",
+     "todas las tiendas se convierten en mercados negros. siempre te detienes en un mercado negro. los enemigos siempre actuan primero"),
+    ("quita la mitad de las casillas enemigas del tablero y obten exp y fichas de tienda. 50% de probabilidad de tropezar y "
+     "recibir dano en lugar de realizar un ataque basico", "crea un camino dorado de casillas de mega buff. 0 0 revivir esta desactivado."),
+    ("tu primera compra en la tienda es gratis. 0 0 la proxima habilidad mitica que aprendas se convierte en basura.",
+     "los enemigos elite y los jefes comienzan el combate con un 25% menos de hp. la exp obtenida se reduce a la mitad."),
+    ("todas las casillas de debuff se convierten en casillas de buff durante el resto de la partida. pierde 5% de hp max despues de cada batalla",
+     "obten 500 fichas de tienda. 0 0 tus mascotas quedan deshabilitadas durante las primeras 3 rondas de cada batalla"),
+])
+def test_contract_terms_from_the_logs_are_rated(worse, better):
+    labels.set_language("es")
+    assert strategy.choose_contract([worse, better]) == 1 and strategy.choose_contract([better, worse]) == 0

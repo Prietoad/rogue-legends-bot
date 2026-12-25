@@ -15,8 +15,9 @@ from pathlib import Path
 import cv2
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 
+from conftest import CachedOcr  # noqa: E402  (the test suite's OCR cache: run pytest first, or it is slow)
 from roguebot import labels as L  # noqa: E402
 from roguebot import mode_screens as M  # noqa: E402
 from roguebot import screens as S  # noqa: E402
@@ -58,6 +59,7 @@ class RecordingOcr:
 def outputs(img, texts, ocr) -> dict:
     out = {
         "parse_lobby": S.parse_lobby(texts),
+        "open_lobby": S.open_lobby(img, texts) is not None,
         "is_star_list": S.is_star_list(texts),
         "parse_energy": S.parse_energy(texts),
         "parse_elite_dialog": S.parse_elite_dialog(texts),
@@ -104,6 +106,9 @@ def outputs(img, texts, ocr) -> dict:
         "tower_cleared": M.tower_cleared(texts),
         "parse_arena": M.parse_arena(img, texts, ocr),
         "parse_arena_opponents": M.parse_arena_opponents(texts, img, ocr),
+        "parse_pet_battles": M.parse_pet_battles(img, texts, ocr),
+        "parse_pet_opponents": M.parse_pet_opponents(texts, img, ocr),
+        "pet_battles_icon": M.pet_battles_icon(texts),
         "parse_tower": M.parse_tower(texts),
         "parse_dojo": M.parse_dojo(img, texts, ocr),
         "parse_dive": M.parse_dive(texts),
@@ -117,6 +122,10 @@ def outputs(img, texts, ocr) -> dict:
         "parse_fight_result": M.parse_fight_result(texts),
         "voyages_label": M.voyages_label(texts),
         "parse_voyages": M.parse_voyages(texts),
+        "guard_pay": M.guard_pay(texts),
+        "free_docks": M.free_docks(img) if M.parse_voyages(texts) else None,  # only used on that screen
+        "parse_send": M.parse_send(texts),
+        "parse_guards": M.parse_guards(texts),
         "parse_plunder": M.parse_plunder(texts, img, ocr),
         "ship_spots": M.ship_spots(img) if M.parse_plunder(texts) else None,  # only used on that screen
         "parse_own_power": M.parse_own_power(texts) if S.parse_lobby(texts) else None,  # only read in the lobby
@@ -133,7 +142,7 @@ def outputs(img, texts, ocr) -> dict:
 
 
 def main() -> None:
-    ocr = RecordingOcr(Ocr())
+    ocr = RecordingOcr(CachedOcr(ROOT / ".pytest_cache" / "d" / "ocr"))
     cases = {}
     for path in sorted(FIXTURES.glob("*.png")):
         img = cv2.imread(str(path))

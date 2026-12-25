@@ -86,6 +86,7 @@ class WorldsTest {
         val script = Script(frames)
         val real = object : Navigator(device2, FakeOcr(), clock = clock, world = "heliora") {
             override fun capture() = script.next().also { shown++ }
+            override fun openLobby(img: Frame, texts: List<Text>) = Screens.parseLobby(texts)  // blank frames
         }
         assertEquals(1, real.setWorld(Screens.parseLobby(everdale)!!).world)  // the map stayed open: left by its back arrow
         assertNull(real.world)
@@ -119,6 +120,7 @@ class WorldsTest {
         val started = ArrayList<P>()
         var settle = false  // settledNodes is tested on its own
         override fun capture() = script.next()
+        override fun openLobby(img: Frame, texts: List<Text>) = Screens.parseLobby(texts)  // blank frames
         override fun settledNodes(img0: Frame): List<P> = if (settle) super.settledNodes(img0) else Screens.chaosNodes(img0)
         override fun pressStart(button0: Text, mode: Mode) { started.add(button0.center) }
     }
@@ -259,6 +261,8 @@ class WorldsTest {
         assertEquals(1, Strategy.chooseContract(listOf(rerolls, inn)))   // +3 -2 beats +1 -1
         assertEquals(0, Strategy.chooseContract(listOf(inn, rerolls)))
         assertEquals(0, Strategy.chooseContract(listOf("algo nuevo", "otra cosa")))  // unknown terms: the first
+        assertEquals(1, Strategy.chooseContract(listOf("cada fogata se convierte en una posada. pierde 5% de hp max despues de cada batalla",
+            "todas las tiendas se convierten en mercados negros. siempre te detienes en un mercado negro. los enemigos siempre actuan primero")))
         assertEquals(1, Strategy.chooseContract(listOf("los precios de la tienda se duplican.", "algo nuevo")))
         val vendor = listOf(t("Vendedor Maldito", 392, 181, 1045, 274), t("Firmar", 298, 2310, 560, 2405), t("Firmar", 879, 2313, 1140, 2403),
             t("habilidad se renuevan", 182, 1490, 676, 1544), t("siempre actúan", 180, 2042, 558, 2099), t("primero", 180, 2100, 383, 2158),

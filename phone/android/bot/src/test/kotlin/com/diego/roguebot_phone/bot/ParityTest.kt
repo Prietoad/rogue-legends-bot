@@ -23,12 +23,17 @@ class ParityTest {
     private fun card(c: Screens.SkillCard) = obj("rarity" to c.rarity, "name" to c.name, "description" to c.description,
         "tag" to text(c.tag), "price" to text(c.price), "sold" to c.sold)
 
+    private fun opponent(o: ModeScreens.Opponent) = obj("power" to o.power, "challenge" to text(o.challenge))
+    private fun panel(a: ModeScreens.ArenaOpponents) = obj("own_power" to a.ownPower, "opponents" to JSONArray(a.opponents.map(::opponent)),
+        "free_refresh" to text(a.freeRefresh))
+
     internal fun outputs(img: Frame, texts: List<Text>, ocr: Ocr): Map<String, Any> {
         val out = linkedMapOf<String, Any>(
             "parse_lobby" to nul(Screens.parseLobby(texts)) {
                 obj("mode" to it.mode.value, "level_title" to it.levelTitle, "start_button" to text(it.startButton),
                     "stars_button" to text(it.starsButton), "energy" to it.energy, "has_elite" to it.hasElite, "map_button" to text(it.mapButton))
             },
+            "open_lobby" to (Screens.openLobby(img, texts) != null),
             "is_star_list" to Screens.isStarList(texts),
             "parse_energy" to (Screens.parseEnergy(texts) ?: JSONObject.NULL),
             "parse_elite_dialog" to nul(Screens.parseEliteDialog(texts)) { obj("start_button" to text(it.startButton), "cost" to it.cost) },
@@ -85,10 +90,12 @@ class ParityTest {
             "is_modes_list" to ModeScreens.isModesList(texts),
             "tower_cleared" to ModeScreens.towerCleared(texts),
             "parse_arena" to nul(ModeScreens.parseArena(img, texts, ocr)) { obj("challenge" to text(it.challenge), "tickets" to it.tickets) },
-            "parse_arena_opponents" to nul(ModeScreens.parseArenaOpponents(texts, img, ocr)) {
-                obj("own_power" to it.ownPower, "opponents" to JSONArray(it.opponents.map { o -> obj("power" to o.power, "challenge" to text(o.challenge)) }),
-                    "free_refresh" to text(it.freeRefresh))
+            "parse_arena_opponents" to nul(ModeScreens.parseArenaOpponents(texts, img, ocr), ::panel),
+            "parse_pet_battles" to nul(ModeScreens.parsePetBattles(img, texts, ocr)) {
+                obj("challenge" to text(it.challenge), "team" to text(it.team), "tickets" to it.tickets)
             },
+            "parse_pet_opponents" to nul(ModeScreens.parsePetOpponents(texts, img, ocr), ::panel),
+            "pet_battles_icon" to text(ModeScreens.petBattlesIcon(texts)),
             "parse_tower" to nul(ModeScreens.parseTower(texts)) { obj("challenge" to text(it.challenge), "tickets" to it.tickets) },
             "parse_dojo" to nul(ModeScreens.parseDojo(img, texts, ocr)) {
                 obj("challenge" to text(it.challenge), "tickets" to it.tickets, "chest" to text(it.chest))
@@ -110,6 +117,10 @@ class ParityTest {
             "parse_voyages" to nul(ModeScreens.parseVoyages(texts)) {
                 obj("voyages_left" to it.voyagesLeft, "collect" to text(it.collect), "plunder_tab" to text(it.plunderTab))
             },
+            "guard_pay" to text(ModeScreens.guardPay(texts)),
+            "free_docks" to (if (ModeScreens.parseVoyages(texts) != null) JSONArray(ModeScreens.freeDocks(img).map(::p)) else JSONObject.NULL),
+            "parse_send" to nul(ModeScreens.parseSend(texts)) { obj("sail" to text(it.sail), "choose" to text(it.choose)) },
+            "parse_guards" to nul(ModeScreens.parseGuards(texts)) { JSONArray(it.map(::opponent)) },
             "parse_plunder" to nul(ModeScreens.parsePlunder(texts, img, ocr)) {
                 obj("attempts" to it.attempts, "ship" to nul(it.ship) { s ->
                     obj("name" to s.name, "tier" to s.tier, "power" to s.power, "plundered" to s.plundered, "button" to text(s.button))

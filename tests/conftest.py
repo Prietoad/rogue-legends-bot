@@ -67,3 +67,16 @@ def fixture_image(path: Path) -> np.ndarray:
 @pytest.fixture(scope="session")
 def ocr(request) -> Ocr:
     return CachedOcr(request.config.cache.mkdir("ocr"))
+
+
+@pytest.fixture(autouse=True)
+def blank_frames_show_the_lobby(monkeypatch):
+    """Behaviour tests feed OCR texts with a blank frame (None or black): there the lobby's texts alone make
+    the lobby. Real screenshots go through the real check (screens.open_lobby: nothing covers it)."""
+    from roguebot import navigation, routine, screens
+    real = screens.open_lobby
+
+    def fake(img, texts):
+        return screens.parse_lobby(texts) if img is None or not img.any() else real(img, texts)
+    monkeypatch.setattr(navigation, "open_lobby", fake)
+    monkeypatch.setattr(routine, "open_lobby", fake)

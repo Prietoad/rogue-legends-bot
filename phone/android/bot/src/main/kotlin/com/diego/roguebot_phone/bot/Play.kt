@@ -54,6 +54,8 @@ class Player(
             val img = device.screenshot()
             val texts = ocr.read(img)
             var s = classify(img, texts)
+            // "Servidor desconectado" mid-level, and the dialog that takes the level up again after it
+            (find(texts, L.RESYNC, exact = true) ?: Screens.resumePrompt(texts))?.let { s = LevelState(LevelScreen.CONTINUE, it.center) }
 
             if (s.kind == LevelScreen.SKILL_PICK) {
                 s = LevelState(s.kind, if (offerSettled(texts)) pickSkill(texts) ?: s.tap else null)

@@ -15,7 +15,7 @@ from roguebot.device import Device
 from roguebot.screens import (TREASURE, LevelScreen, LevelState, SkillCard, classify_level_screen, event_options,
                               event_tap, game_speed, miner_tile, miner_tiles, parse_anvil, parse_contracts, parse_fortune_teller, parse_hp,
                               parse_money,
-                              parse_paths, parse_shop, parse_skill_cards, skill_reroll, treasures_left)
+                              parse_paths, parse_shop, parse_skill_cards, resume_prompt, skill_reroll, treasures_left)
 from roguebot.skills import Catalog, Skill
 from roguebot.vision import Ocr, find
 
@@ -71,6 +71,10 @@ class Player:
             img = self.device.screenshot()
             texts = self.ocr.read(img)
             state = classify_level_screen(img, texts)
+            # "Servidor desconectado" mid-level, and the dialog that takes the level up again after it
+            again = find(texts, labels.RESYNC, exact=True) or resume_prompt(texts)
+            if again:
+                state = LevelState(LevelScreen.CONTINUE, again.center)
             log.debug("screen: %s", state.kind.value)
 
             if state.kind is LevelScreen.SKILL_PICK:

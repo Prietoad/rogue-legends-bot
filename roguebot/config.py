@@ -157,6 +157,15 @@ QUICK_PATROL_CYAN_MIN = 0.08              # share of cyan (lightning) pixels lef
 GUILD_BUTTON = (89, 2130)                # lobby, bottom-left book; only tapped when its label is there
 GUILD_HALL_LABEL_Y = (900, 1150)         # guild map: the castle's "Sala de / Gremio" label band
 LOBBY_POWER_REGION = (100, 100, 420, 175)  # lobby top-left: our power "262,9m" under the name
+# Guild voyages, "Viaje" tab: a free dock shows a lime "+" (the paid third one a ticket with a lock)
+VOYAGE_DOCKS_Y = (950, 1350)
+VOYAGE_PLUS_HSV = ((34, 170, 170), (38, 205, 245))
+VOYAGE_PLUS_CELLS = 3                    # vision.color_spots square: 120 px
+VOYAGE_PLUS_MIN = 500                    # counted "+" px in it (measured ~900)
+VOYAGE_PLUS_GAP = 200                    # px between two docks' "+" (430 seen)
+VOYAGE_GUARD_ROWS_Y = (700, 1800)        # allied guard list: rows whole on screen, their "Elegir"
+VOYAGE_GUARD_POWER_X = (490, 690)        # a guard's power "1,4b"...
+VOYAGE_GUARD_POWER_BELOW = (40, 105)     # ...this far below the row's "Elegir"
 # Guild voyages, "Saqueo" tab: rival ships on the sea, a panel for the selected one
 PLUNDER_SEA_Y = (450, 1350)              # where the ships are drawn
 PLUNDER_HULL_HSV = ((5, 90, 60), (22, 255, 230))  # their wooden hulls (the sea is blue)
@@ -164,7 +173,10 @@ PLUNDER_HULL_CELLS = 2                   # vision.color_spots square: 80 px
 PLUNDER_HULL_MIN = 500                   # counted hull px in it (ships 870-1080; nothing else on that screen)
 PLUNDER_HULL_GAP = 150                   # px between two ships (one hull spans ~80 x 200)
 PLUNDER_PANEL_Y = (1580, 2300)           # the selected ship's panel (its "Saqueo" button too; the tab is lower)
-PLUNDER_POWER_REGION = (200, 1850, 700, 1950)  # the defender's power in the panel ("24,9m")
+PLUNDER_POWER_REGION = (200, 1810, 500, 1950)  # the defender's power in the panel ("24,9m")
+PLUNDER_NAME_Y = (1750, 1812)            # the defender's name, above the power (panel since 2026-12-25)
+PLUNDER_SWORDS = ((1215, 1585, 1290, 1660), (1295, 1585, 1370, 1660))  # its two sword icons: red = a plunder left
+PLUNDER_SWORD_RED_MIN = 0.2              # share of red pixels in a red one (measured 0.44; dark: 0)
 PLUNDER_NEXT = (1178, 2196)              # the panel's › arrow: the next ship (it wraps around)
 PLUNDER_MAX_SHIPS = 12                   # ships read before giving up on seeing the first one again (8 seen)
 ARENA_TICKETS_REGION = (815, 45, 940, 125)  # arena ticket count (top bar); full-frame OCR misses it
@@ -173,6 +185,16 @@ ARENA_POWER_REGION = (300, 440, 680, 520)  # crop to re-read it when full-frame 
 ARENA_ROWS_Y = (550, 1900)               # opponent rows: their "Challenge" buttons
 ARENA_ROW_POWER_X = (480, 680)           # opponent power (sword icon value), below the row's name
 ARENA_ROW_POWER_BELOW = (30, 130)        # its y offset from the row's "Challenge" button
+# Pet Battles: its icon in the lobby's right column, its screen and its opponent list
+LOBBY_RIGHT_ICONS_MIN_X = 1200           # lobby right column of icons (Misiones, Batallas de Mascotas...)
+LOBBY_RIGHT_SCROLL = ((1350, 1450), (1350, 900))  # that column scrolls: drag to its lower icons
+PET_TICKETS_REGION = (1040, 45, 1190, 125)  # its tickets (top bar)
+PET_POWER_Y = (445, 515)                 # our team's power in the opponent list header
+PET_POWER_REGION = (370, 445, 535, 515)  # crop to re-read it
+PET_ROWS_Y = (580, 1700)                 # rows whole on screen: their "Desafiar"; the 5th needs a scroll
+PET_ROW_POWER_X = (755, 930)             # opponent power (sword icon; the shield value left of it is the rank score)
+PET_ROW_POWER_BELOW = (40, 105)          # its y offset from the row's "Desafiar"
+PET_LIST_SCROLL = ((720, 1600), (720, 900))  # drag that shows the last opponent
 TOWER_CHEST = (720, 1240)                # "Congrats" screen after clearing a whole tower: the reward chest
 DUNGEON_TICKETS_Y = (1650, 1780)         # Crystal Mines / Pet Kingdom popup: tickets "1/2"
 SKILL_CARD_TAP_BELOW_RARITY = 90         # raid skill cards: tap point below the rarity tag
@@ -185,15 +207,18 @@ MODE_FIGHT_TIMEOUT = 240                 # one mode/raid fight, seconds
 CHAOS_ENERGY_X = (1200, 1440)            # its own energy, top-right "35/30" (it can be above the max)
 # The aura of a playable node takes its ring's colour: blue (a cyan "Normal" node), purple (a magenta
 # "Caótico" one; its islands are purple too, but darker), red-pink (the depth's boss, red ring and skull, at
-# the top: half under the rank banner when seen). Gold nodes ("Muy Caótico") not seen glowing yet.
+# the top: half under the rank banner when seen). Gold ("Muy Caótico") not seen glowing yet: its limit
+# is well above the gold rings and lit path dashes of the other nodes (≤1460).
 # Each with the counted aura px it needs in a CHAOS_GLOW_CELLS square: blue auras 3300-3400 (other nodes
-# ≤300); purple auras 3700-5000, the lit purple path lines from the last node up to ~2000; the half-hidden
+# ≤300); purple auras 3700-5000, the lit purple path lines from the last node up to ~2000, two of them meeting
+# at a depth's first node ~2830; the half-hidden
 # boss aura ~1700 (no other map has that colour).
-CHAOS_GLOWS = ((((95, 100, 150), (112, 255, 255)), 1500), (((125, 40, 230), (160, 200, 255)), 2800),
-               (((160, 60, 180), (180, 230, 255)), 800))
+CHAOS_GLOWS = ((((95, 100, 150), (112, 255, 255)), 1500), (((125, 40, 230), (160, 200, 255)), 3200),
+               (((160, 60, 180), (180, 230, 255)), 800), (((15, 90, 200), (32, 255, 255)), 2400))
 CHAOS_GLOW_CELLS = 9                     # vision.color_spots square: 360 px around a node
 CHAOS_NODE_GAP = 300                     # px between two playable nodes of a fork
 CHAOS_NODE_STILL = 20                    # px a node may move between two frames and count as settled
+CHAOS_NODES_TIMEOUT = 15                 # seconds for the map to settle and its playable nodes to glow
 CHAOS_MAP_Y = (490, 2330)                # nodes (below the purple rank banner, above the bottom buttons)
 CHAOS_COST_ABOVE_START = (20, 110)       # node card: the ⚡ cost sits this far above "Inicio"
 CHAOS_MIN_ENERGY = 10                    # a node costs 10 (seen); keep-running waits for this much
